@@ -310,7 +310,18 @@ function box_credits($auto_recharge = true) {
     $user_id = db_escape(account()['user_id'], true);
     $credits = sb_isset(db_get('SELECT credits FROM users WHERE id = ' . $user_id), 'credits', 0);
     $checked = super_get_user_data('auto_recharge', $user_id) ? ' checked' : '';
-    echo '<h2 id="credits" class="addons-title">' . sb_('Credits') . '</h2><p>' . str_replace('{R}', '<a href="' . (defined('SB_CLOUD_DOCS') ? SB_CLOUD_DOCS : '') . '#cloud-credits" target="_blank" class="sb-link-text">' . sb_('here') . '</a>', sb_('Credits are required to use some features in automatic sync mode. If you don\'t want to buy credits, switch to manual sync mode and use your own API key. For more details click {R}.')) . '</p><div class="box-maso maso-box-credits"><div class="box-black"><h2>' . sb_('Active credits') . '</h2><div>' . ($credits ? $credits : '0') . '</div></div><div><h2>' . sb_('Add credits') . '</h2><div><div id="add-credits" data-type="text" class="sb-input"><select><option></option>' . $code_prices . '</select></div></div></div>' . (in_array(PAYMENT_PROVIDER, ['stripe', 'yoomoney']) && $auto_recharge ? '<div><h2>' . sb_('Auto recharge') . '</h2><div><div id="credits-recharge" data-type="checkbox" class="sb-input"><input type="checkbox"' . $checked . '></div></div></div>' : '') . '</div>';
+    
+    // Get token usage stats (with error handling for migration compatibility)
+    $total_ai_tokens = '0';
+    try {
+        $token_stats = membership_get_token_usage_monthly($user_id);
+        $total_ai_tokens = membership_format_token_number($token_stats['total_tokens']);
+    } catch (Exception $e) {
+        // Table doesn't exist yet (migration not run) - show 0
+        $total_ai_tokens = '0';
+    }
+    
+    echo '<h2 id="credits" class="addons-title">' . sb_('Tokens') . '</h2><p>' . str_replace('{R}', '<a href="' . (defined('SB_CLOUD_DOCS') ? SB_CLOUD_DOCS : '') . '#cloud-tokens" target="_blank" class="sb-link-text">' . sb_('here') . '</a>', sb_('Tokens are required to use AI features in automatic sync mode. If you don\'t want to buy tokens, switch to manual sync mode and use your own API key. For more details click {R}.')) . '</p><div class="box-maso maso-box-credits"><div class="box-black"><h2>' . sb_('Token Balance') . '</h2><div>' . ($credits ? $credits : '0') . '</div></div><div class="box-black"><h2>' . sb_('AI Tokens Used This Month') . '</h2><div id="ai-tokens-used">' . $total_ai_tokens . '</div></div><div><h2>' . sb_('Add tokens') . '</h2><div><div id="add-credits" data-type="text" class="sb-input"><select><option></option>' . $code_prices . '</select></div></div></div>' . (in_array(PAYMENT_PROVIDER, ['stripe', 'yoomoney']) && $auto_recharge ? '<div><h2>' . sb_('Auto recharge') . '</h2><div><div id="credits-recharge" data-type="checkbox" class="sb-input"><input type="checkbox"' . $checked . '></div></div></div>' : '') . '</div>';
 }
 
 function box_addons() {

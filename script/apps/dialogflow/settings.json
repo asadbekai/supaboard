@@ -2,8 +2,8 @@
   {
     "type": "multi-input",
     "id": "open-ai",
-    "title": "OpenAI",
-    "content": "OpenAI settings.",
+    "title": "Sapienta AI",
+    "content": "Sapienta AI settings.",
     "help": "https://board.support/docs/#open-ai",
     "value": [
       {
@@ -234,8 +234,8 @@
   {
     "type": "repeater",
     "id": "open-ai-assistants",
-    "title": "OpenAI Assistants - Department linking",
-    "content": "Set a dedicated OpenAI Assistants for each department.",
+    "title": "Sapienta AI Assistants - Department linking",
+    "content": "Set a dedicated Sapienta AI Assistants for each department.",
     "help": "https://board.support/docs/#open-ai-assistant",
     "items": [
       {

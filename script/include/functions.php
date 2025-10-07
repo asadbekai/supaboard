@@ -3165,10 +3165,10 @@ function sb_cloud_membership_has_credits($source = false, $notification = true) 
     return true;
 }
 
-function sb_cloud_membership_use_credits($spending_source, $source, $extra = false) {
+function sb_cloud_membership_use_credits($spending_source, $source, $extra = false, $conversation_id = false) {
     if (sb_is_cloud() && !sb_ai_is_manual_sync($source)) {
         require_once(SB_CLOUD_PATH . '/account/functions.php');
-        membership_use_credits($spending_source, $extra);
+        membership_use_credits($spending_source, $extra, $conversation_id);
     }
 }
 

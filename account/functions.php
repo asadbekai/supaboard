@@ -753,7 +753,7 @@ function membership_custom_payment($amount, $metadata_id) {
     return false;
 }
 
-function membership_use_credits($spending_source, $extra = false) {
+function membership_use_credits($spending_source, $extra = false, $conversation_id = false) {
     // $spending_sources cost based on the highest cost between the input and the output / 1.000.000
     $spending_sources = [
         'es' => 0.002,
@@ -781,6 +781,10 @@ function membership_use_credits($spending_source, $extra = false) {
         'text-embedding-3-small' => 0.00000002,
         'whisper' => 0.0001
     ];
+    
+    $tokens_used = 0;
+    $is_ai_model = false;
+    
     switch ($spending_source) {
         case 'whisper':
         case 'cx-audio':
@@ -792,9 +796,11 @@ function membership_use_credits($spending_source, $extra = false) {
             }
             $amount = ($spending_source == 'whisper' ? filesize($extra) : $extra) / 1000 / $divider;
             $spending_sources[$spending_source] = $spending_sources[$spending_source] * $amount;
+            $tokens_used = intval($extra);
             break;
         case 'translation':
             $spending_sources[$spending_source] = $spending_sources[$spending_source] * strlen($extra);
+            $tokens_used = strlen($extra);
             break;
         case 'text-embedding-3-small':
         case 'ada':
@@ -815,10 +821,20 @@ function membership_use_credits($spending_source, $extra = false) {
         case 'gpt-3.5-turbo-1106':
         case 'gpt-3.5-turbo-instruct':
             $spending_sources[$spending_source] = $spending_sources[$spending_source] * $extra;
+            $tokens_used = intval($extra); // $extra contains the actual token count from OpenAI API
+            $is_ai_model = true;
             break;
     }
+    
     $amount = sb_isset($spending_sources, $spending_source) * 2;
-    return $amount ? db_query('UPDATE users SET credits = credits - ' . $amount . ' WHERE id = ' . get_active_account_id()) : false;
+    $user_id = get_active_account_id();
+    
+    // Log token usage to the new table
+    if ($amount && $tokens_used > 0) {
+        membership_log_token_usage($user_id, $conversation_id, $spending_source, $spending_source, $tokens_used, $amount);
+    }
+    
+    return $amount ? db_query('UPDATE users SET credits = credits - ' . $amount . ' WHERE id = ' . $user_id) : false;
 }
 
 function membership_set_auto_recharge($enabled) {
@@ -3096,6 +3112,78 @@ function sb_cloud_save_settings($settings, $cloud_user_id = false) {
         }
     }
     super_save_setting('customer-settings', $customer_settings);
+}
+
+/*
+ * Token Usage Tracking Functions
+ * -----------------------------------------------------------
+ */
+
+function membership_log_token_usage($user_id, $conversation_id, $operation_type, $model, $tokens_used, $cost) {
+    $user_id = db_escape($user_id, true);
+    $conversation_id = $conversation_id ? db_escape($conversation_id, true) : 'NULL';
+    $operation_type = db_escape($operation_type);
+    $model = db_escape($model);
+    $tokens_used = intval($tokens_used);
+    $cost = floatval($cost);
+    
+    $query = 'INSERT INTO token_usage_log (user_id, conversation_id, operation_type, model, tokens_used, cost, timestamp) VALUES (' . 
+             $user_id . ', ' . $conversation_id . ', "' . $operation_type . '", "' . $model . '", ' . $tokens_used . ', ' . $cost . ', NOW())';
+    
+    return db_query($query);
+}
+
+function membership_get_token_usage_stats($user_id, $date_from = false, $date_to = false) {
+    $user_id = db_escape($user_id, true);
+    
+    // Check if table exists (for migration compatibility)
+    $table_exists = db_get('SHOW TABLES LIKE "token_usage_log"');
+    if (!$table_exists) {
+        return [
+            'total_tokens' => 0,
+            'total_cost' => 0,
+            'by_model' => [],
+            'daily' => []
+        ];
+    }
+    
+    $where = 'WHERE user_id = ' . $user_id;
+    
+    if ($date_from) {
+        $where .= ' AND timestamp >= "' . db_escape($date_from) . '"';
+    }
+    if ($date_to) {
+        $where .= ' AND timestamp <= "' . db_escape($date_to) . '"';
+    }
+    
+    // Get total tokens and cost
+    $totals = db_get('SELECT SUM(tokens_used) as total_tokens, SUM(cost) as total_cost FROM token_usage_log ' . $where);
+    
+    // Get tokens by model
+    $by_model = db_get('SELECT model, SUM(tokens_used) as tokens, SUM(cost) as cost, COUNT(*) as count FROM token_usage_log ' . $where . ' GROUP BY model ORDER BY tokens DESC', false);
+    
+    // Get daily usage for charts (last 30 days)
+    $date_30_days_ago = date('Y-m-d', strtotime('-30 days'));
+    $daily = db_get('SELECT DATE(timestamp) as date, SUM(tokens_used) as tokens, SUM(cost) as cost FROM token_usage_log WHERE user_id = ' . $user_id . ' AND timestamp >= "' . $date_30_days_ago . '" GROUP BY DATE(timestamp) ORDER BY date ASC', false);
+    
+    return [
+        'total_tokens' => intval(sb_isset($totals, 'total_tokens', 0)),
+        'total_cost' => floatval(sb_isset($totals, 'total_cost', 0)),
+        'by_model' => $by_model ? $by_model : [],
+        'daily' => $daily ? $daily : []
+    ];
+}
+
+function membership_get_token_usage_monthly($user_id) {
+    $user_id = db_escape($user_id, true);
+    $date_start = date('Y-m-01 00:00:00'); // First day of current month
+    $date_end = date('Y-m-t 23:59:59'); // Last day of current month
+    
+    return membership_get_token_usage_stats($user_id, $date_start, $date_end);
+}
+
+function membership_format_token_number($number) {
+    return number_format(intval($number));
 }
 
 ?>

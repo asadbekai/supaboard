@@ -46,6 +46,8 @@ if (isset($_POST['function'])) {
             ajax_response(unlink(SB_CLOUD_PATH . '\script\uploads\invoices\/' . $_POST['file_name']));
         case 'membership':
             ajax_response(membership_get_active());
+        case 'token-usage-stats':
+            ajax_response(membership_get_token_usage_monthly(get_active_account_id()));
         case 'super-login':
             ajax_response(super_login($_POST['email'], $_POST['password']));
         case 'purchase-white-label':
