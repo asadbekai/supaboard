@@ -1,0 +1,42 @@
+# Environment Configuration for Sapienta Support Board
+# Copy this file to environment.conf and update with your actual credentials
+
+# Database Configuration
+DB_HOST=db
+DB_NAME=sapienta_chat
+DB_USER=your_db_user
+DB_PASSWORD=your_secure_password
+DB_ROOT_PASSWORD=your_root_password
+
+# Application Configuration
+APP_URL=http://localhost:8080
+
+# Pusher Configuration
+PUSHER_ID=your_pusher_id
+PUSHER_KEY=your_pusher_key
+PUSHER_SECRET=your_pusher_secret
+PUSHER_CLUSTER=eu
+
+# SMTP Configuration (for local development)
+SMTP_HOST=mailhog
+SMTP_USERNAME=info@localhost
+SMTP_PASSWORD=development
+SMTP_PORT=1025
+SMTP_SENDER=info@localhost
+SMTP_SENDER_NAME=Your App Name
+
+# Cloud Configuration
+SB_CLOUD_KEY=your_cloud_key
+SB_CLOUD_BRAND_NAME=YOUR BRAND NAME
+
+# API Keys (replace with your actual keys)
+OPEN_AI_KEY=sk-your-openai-api-key-here
+ENVATO_PURCHASE_CODE=your-envato-purchase-code
+
+# Payment Configuration
+PAYMENT_PROVIDER=stripe
+STRIPE_CURRENCY=usd
+
+# Development Settings
+SUPER_EMAIL=
+SUPER_PASSWORD=

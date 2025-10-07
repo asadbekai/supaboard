@@ -1,0 +1,96 @@
+<?php
+
+/*
+ * ==========================================================
+ * DOCKER CONFIGURATION FILE - EXAMPLE
+ * ==========================================================
+ *
+ * Docker-specific configuration for Support Board
+ * Uses environment variables for sensitive data
+ *
+ * INSTRUCTIONS:
+ * 1. Copy this file to config-docker.php
+ * 2. Update the values with your actual credentials
+ * 3. Make sure environment.conf is configured with your API keys
+ *
+ * Default Admin Credentials:
+ * Email: admin@localhost
+ * Password: password (hash: $2y$10$LKwA5MQFUErzQUr.6hJ/FeV/7QRBibCUFNFUwtNFdFP2qvzaLYeFK)
+ *
+ */
+
+define('SUPER_EMAIL', getenv('SUPER_EMAIL') ?: 'admin@localhost');
+define('SUPER_PASSWORD', getenv('SUPER_PASSWORD') ?: '$2y$10$LKwA5MQFUErzQUr.6hJ/FeV/7QRBibCUFNFUwtNFdFP2qvzaLYeFK');
+
+define('CLOUD_PUSHER_ID', getenv('PUSHER_ID') ?: 'your_pusher_id');
+define('CLOUD_PUSHER_KEY', getenv('PUSHER_KEY') ?: 'your_pusher_key');
+define('CLOUD_PUSHER_SECRET', getenv('PUSHER_SECRET') ?: 'your_pusher_secret');
+define('CLOUD_PUSHER_CLUSTER', getenv('PUSHER_CLUSTER') ?: 'eu');
+
+define('CLOUD_TWILIO_SID', '');
+define('CLOUD_TWILIO_TOKEN', '');
+define('CLOUD_TWILIO_SENDER', '');
+
+define('CLOUD_SMTP_HOST', getenv('SMTP_HOST') ?: 'localhost');
+define('CLOUD_SMTP_USERNAME', getenv('SMTP_USERNAME') ?: 'info@localhost');
+define('CLOUD_SMTP_PASSWORD', getenv('SMTP_PASSWORD') ?: 'your_smtp_password');
+define('CLOUD_SMTP_PORT', getenv('SMTP_PORT') ?: 1025);
+define('CLOUD_SMTP_SENDER', getenv('SMTP_SENDER') ?: 'info@localhost');
+define('CLOUD_SMTP_SENDER_NAME', getenv('SMTP_SENDER_NAME') ?: 'Your Application Name');
+
+// Cloud database configuration (for cloud features)
+define('CLOUD_DB_NAME', getenv('DB_NAME') ?: 'sapienta_chat');
+define('CLOUD_DB_USER', getenv('DB_USER') ?: 'your_db_user');
+define('CLOUD_DB_PASSWORD', getenv('DB_PASSWORD') ?: 'your_db_password');
+define('CLOUD_DB_HOST', getenv('DB_HOST') ?: 'db');
+define('CLOUD_URL', getenv('APP_URL') ?: 'http://localhost:8080');
+define('CLOUD_IP', getenv('CLOUD_IP') ?: '%');
+define('SB_CLOUD', true);
+define('SB_CLOUD_KEY', getenv('SB_CLOUD_KEY') ?: 'your_cloud_key_here');
+define('SB_CLOUD_PATH', '/var/www/html');
+define('SB_CLOUD_BRAND_LOGO', getenv('SB_CLOUD_BRAND_LOGO') ?: '/custom/logo.png');
+define('SB_CLOUD_BRAND_LOGO_LINK', getenv('SB_CLOUD_BRAND_LOGO_LINK') ?: '/');
+define('SB_CLOUD_BRAND_ICON', getenv('SB_CLOUD_BRAND_ICON') ?: '/custom/icon.png');
+define('SB_CLOUD_BRAND_ICON_PNG', getenv('SB_CLOUD_BRAND_ICON_PNG') ?: '/custom/icon.png');
+define('SB_CLOUD_BRAND_NAME', getenv('SB_CLOUD_BRAND_NAME') ?: 'YOUR BRAND NAME');
+define('SB_CLOUD_MANIFEST_URL', getenv('SB_CLOUD_MANIFEST_URL') ?: '/manifest.json');
+define('SB_CLOUD_MEMBERSHIP_TYPE', 'messages-agents'); //messages, users, agents
+
+define('PAYMENT_PROVIDER', getenv('PAYMENT_PROVIDER') ?: 'stripe'); //rapyd, verifone, yoomoney, razorpay, manual
+
+define('STRIPE_SECRET_KEY', 'sk_test_your_stripe_secret_key');
+define('STRIPE_PRODUCT_ID', 'prod_your_product_id');
+define('STRIPE_CURRENCY', getenv('STRIPE_CURRENCY') ?: 'usd');
+
+define('ONESIGNAL_APP_ID', 'your_onesignal_app_id');
+define('ONESIGNAL_API_KEY', 'your_onesignal_api_key');
+
+define('ENVATO_PURCHASE_CODE', getenv('ENVATO_PURCHASE_CODE') ?: '');
+
+define('OPEN_EXCHANGE_RATE_APP_ID', 'your_exchange_rate_app_id');
+
+define('OPEN_AI_KEY', getenv('OPEN_AI_KEY') ?: 'sk-your-openai-api-key-here');
+
+// Membership plans
+define('CLOUD_MEMBERSHIP_PLANS', [
+    [
+        'id' => 'basic',
+        'name' => 'Basic Plan',
+        'price' => 10,
+        'currency' => 'usd',
+        'period' => 'month',
+        'quota' => 10000,
+        'quota_agents' => 1
+    ],
+    [
+        'id' => 'professional',
+        'name' => 'Professional Plan', 
+        'price' => 25,
+        'currency' => 'usd',
+        'period' => 'month',
+        'quota' => 50000,
+        'quota_agents' => 10
+    ]
+]);
+
+?>

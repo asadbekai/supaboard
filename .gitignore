@@ -14,11 +14,17 @@ letsencrypt/
 *.key
 *.crt
 
-# Environment files
-*.env
-.env.local
+# Environment files (but not .example files)
+.env
+*.env.local
 .env.*.local
+docker/.env
 docker/environment.conf
+
+# But allow .example files (templates with placeholders)
+!*.example
+!docker/environment.conf.example
+!docker/*.example
 
 # Actual configuration files with real credentials (not templates)
 script/config.php
