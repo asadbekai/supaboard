@@ -29,8 +29,8 @@ if ! docker ps --format '{{.Names}}' | grep -q '^sapienta_ngrok$'; then
     echo "❌ Error: ngrok container is not running"
     echo ""
     echo "Start services with:"
-    echo "  cd /opt/sapienta-support-board/Sapienta_SB/docker"
-    echo "  $DOCKER_COMPOSE up -d"
+    echo "  cd /opt/sapienta-support-board/supa-board/docker"
+    echo "  $DOCKER_COMPOSE -f docker-compose-demo.yml up -d"
     exit 1
 fi
 
@@ -48,9 +48,9 @@ if [ -z "$TUNNEL_API" ]; then
     exit 1
 fi
 
-# Extract URLs using grep
-MINIO_API_URL=$(echo "$TUNNEL_API" | grep -o '"name":"minio-api"[^}]*"public_url":"[^"]*"' | grep -o 'https://[^"]*')
-MINIO_CONSOLE_URL=$(echo "$TUNNEL_API" | grep -o '"name":"minio-console"[^}]*"public_url":"[^"]*"' | grep -o 'https://[^"]*')
+# Extract URLs using grep (|| true prevents exit on no match)
+MINIO_API_URL=$(echo "$TUNNEL_API" | grep -o '"name":"minio-api"[^}]*"public_url":"[^"]*"' | grep -o 'https://[^"]*' || true)
+MINIO_CONSOLE_URL=$(echo "$TUNNEL_API" | grep -o '"name":"minio-console"[^}]*"public_url":"[^"]*"' | grep -o 'https://[^"]*' || true)
 
 # For the public URL, we need the https version
 MINIO_PUBLIC_BASE=$MINIO_API_URL
