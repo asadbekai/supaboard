@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Widget Test - No CORS Issues</title>
+</head>
+<body>
+    <h1>Embedded Chat Test (Same Domain)</h1>
+    <p>This file is served from the same domain as Support Board - no CORS issues!</p>
+    <p><strong>Image Upload:</strong> Use the attachment button (📎) in the chat widget to upload images directly to MinIO!</p>
+    
+    <!-- SAPIENTA AI - Add ?debug to load non-minified version with console logs -->
+    <script id="chat-init" src="https://supa-board.sapienta.ai/account/js/init.js?id=4974947"></script>    
+    <script>
+        console.log('🎯 Same-domain test loaded with MinIO integration');
+        
+        // Listen for settings being loaded
+        window.addEventListener('load', function() {
+            setTimeout(function() {
+                console.log('🔍 [DEBUGGING] Checking widget status...');
+                console.log('📍 [DEBUGGING] Current URL:', window.location.href);
+                console.log('📍 [DEBUGGING] URL includes "debug"?', window.location.href.includes('debug'));
+                
+                // Check which script was loaded
+                const scripts = document.getElementsByTagName('script');
+                for (let i = 0; i < scripts.length; i++) {
+                    if (scripts[i].src && scripts[i].src.includes('main')) {
+                        console.log('📜 [DEBUGGING] Loaded script:', scripts[i].src);
+                    }
+                }
+                
+                if (typeof CHAT_SETTINGS !== 'undefined') {
+                    console.log('✅ [DEBUGGING] CHAT_SETTINGS found!');
+                    console.log('📋 [DEBUGGING] Full CHAT_SETTINGS:', CHAT_SETTINGS);
+                    console.log('🤖 [DEBUGGING] machinery_assistant_active:', CHAT_SETTINGS.machinery_assistant_active);
+                    console.log('🎙️ [DEBUGGING] speech_recognition:', CHAT_SETTINGS.speech_recognition);
+                } else {
+                    console.log('❌ [DEBUGGING] CHAT_SETTINGS not defined yet, waiting...');
+                }
+                
+                // Check if SBF exists and has been initialized
+                if (typeof SBF !== 'undefined') {
+                    console.log('✅ [DEBUGGING] SBF object exists');
+                    console.log('🔧 [DEBUGGING] SBF methods:', Object.keys(SBF));
+                } else {
+                    console.log('❌ [DEBUGGING] SBF object not found');
+                }
+                
+                // Check DOM
+                const chatWidget = document.querySelector('.sb-chat');
+                const sbMain = document.querySelector('.sb-main');
+                console.log('🏗️ [DEBUGGING] .sb-chat element:', chatWidget ? 'Found' : 'Not found');
+                console.log('🏗️ [DEBUGGING] .sb-main element:', sbMain ? 'Found' : 'Not found');
+                
+                // Try to manually trigger chat if it exists
+                if (typeof SBChat !== 'undefined') {
+                    console.log('💬 [DEBUGGING] SBChat object exists');
+                    if (typeof SBChat.open === 'function') {
+                        console.log('👆 [DEBUGGING] Attempting to open chat...');
+                        SBChat.open();
+                    }
+                }
+            }, 3000);
+        });
+        
+        // Override the default upload function to use MinIO
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('📱 [CLIENT DEBUG] DOM loaded, waiting for SBF...');
+            
+            // Wait for SBF to be available
+            const waitForSBF = setInterval(() => {
+                if (window.SBF && window.SBF.upload) {
+                    clearInterval(waitForSBF);
+                    console.log('✅ [CLIENT DEBUG] SBF.upload found, setting up MinIO override');
+                    
+                    // Store original upload function
+                    const originalUpload = window.SBF.upload;
+                    
+                    // Override with MinIO upload
+                    window.SBF.upload = function(formData, onSuccess) {
+                        console.log('🚀 [CLIENT DEBUG] Upload triggered, FormData:', formData);
+                        
+                        // Extract file from FormData
+                        const file = formData.get('file');
+                        if (file) {
+                            console.log('📁 [CLIENT DEBUG] File extracted:', file.name, 'Type:', file.type, 'Size:', file.size);
+                            
+                            // Check if it's an image
+                            if (file.type.startsWith('image/')) {
+                                console.log('🖼️ [CLIENT DEBUG] Image detected, using MinIO upload');
+                                uploadToMinio(file, onSuccess, (error) => {
+                                    console.error('❌ [CLIENT DEBUG] MinIO failed, falling back to original upload');
+                                    originalUpload.call(this, formData, onSuccess);
+                                });
+                                return;
+                            } else {
+                                console.log('📄 [CLIENT DEBUG] Non-image file, using original upload');
+                            }
+                        } else {
+                            console.log('⚠️ [CLIENT DEBUG] No file found in FormData');
+                        }
+                        
+                        // Use original upload for non-images or when file extraction fails
+                        originalUpload.call(this, formData, onSuccess);
+                    };
+                    
+                    console.log('✅ [CLIENT DEBUG] MinIO upload integration active');
+                } else {
+                    console.log('⏳ [CLIENT DEBUG] Still waiting for SBF.upload...');
+                }
+            }, 100);
+        });
+        
+        // Upload to MinIO function
+        function uploadToMinio(file, onSuccess, onError) {
+            console.log('📤 [CLIENT DEBUG] Starting MinIO upload for:', file.name);
+            
+            const formData = new FormData();
+            formData.append('image', file);
+            
+            console.log('🌐 [CLIENT DEBUG] Sending request to /account/minio-upload.php');
+            
+            fetch('/account/minio-upload.php', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => {
+                console.log('📡 [CLIENT DEBUG] Response received, status:', response.status);
+                return response.json();
+            })
+            .then(data => {
+                console.log('📋 [CLIENT DEBUG] Response data:', data);
+                // Response format is ['success', 'url'] or ['error', 'message']
+                if (data[0] == 'success') {
+                    console.log('✅ [CLIENT DEBUG] MinIO upload successful:', data[1]);
+                    // Return as JSON string in Support Board format
+                    onSuccess(JSON.stringify(data));
+                } else {
+                    console.error('❌ [CLIENT DEBUG] MinIO upload failed:', data[1]);
+                    if (onError) onError(data);
+                }
+            })
+            .catch(error => {
+                console.error('❌ [CLIENT DEBUG] MinIO upload error:', error);
+                if (onError) onError(['error', 'Upload failed: Network error']);
+            });
+        }
+        
+        // Check chat widget loading
+        setTimeout(() => {
+            if (document.querySelector('#sb-chat')) {
+                console.log('✅ Chat widget loaded successfully!');
+                console.log('📎 Use the attachment button in the chat to upload images');
+            } else {
+                console.log('❌ No chat widget found');
+            }
+        }, 5000);
+    </script>
+</body>
+</html>

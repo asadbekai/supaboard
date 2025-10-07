@@ -1,0 +1,16 @@
+.git
+.gitignore
+README.md
+docker/
+*.md
+.DS_Store
+Thumbs.db
+node_modules/
+npm-debug.log
+.env
+.env.local
+.env.production
+.env.development
+account/backup/*
+script/uploads/*
+*.zip

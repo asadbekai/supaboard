@@ -1,0 +1,201 @@
+-- --------------------------------------------------------
+-- COMPLETE SQL SCHEMA FOR SUPPORT BOARD CLOUD
+-- --------------------------------------------------------
+-- This includes both:
+-- 1. Cloud management tables (without sb_ prefix)  
+-- 2. Support Board application tables (with sb_ prefix)
+-- --------------------------------------------------------
+
+/*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
+/*!40101 SET NAMES utf8 */;
+/*!50503 SET NAMES utf8mb4 */;
+/*!40103 SET @OLD_TIME_ZONE=@@TIME_ZONE */;
+/*!40103 SET TIME_ZONE='+00:00' */;
+/*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;
+/*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
+/*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
+
+-- ========================================
+-- CLOUD MANAGEMENT TABLES (without sb_ prefix)
+-- Used by account/functions.php
+-- ========================================
+
+-- Cloud messenger management
+CREATE TABLE IF NOT EXISTS `messenger` (
+  `token` varchar(255) NOT NULL,
+  `page_id` varchar(255) NOT NULL,
+  `page_token` varchar(500) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Cloud settings 
+CREATE TABLE IF NOT EXISTS `settings` (
+  `name` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `value` longtext COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  PRIMARY KEY (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Cloud users (customers)
+CREATE TABLE IF NOT EXISTS `users` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `first_name` varchar(100) COLLATE utf8_unicode_ci NOT NULL,
+  `last_name` varchar(100) COLLATE utf8_unicode_ci NOT NULL,
+  `email` varchar(255) COLLATE utf8_unicode_ci NOT NULL,
+  `phone` varchar(15) COLLATE utf8_unicode_ci DEFAULT '',
+  `password` varchar(100) COLLATE utf8_unicode_ci NOT NULL,
+  `membership` varchar(255) COLLATE utf8_unicode_ci NOT NULL,
+  `membership_expiration` varchar(10) COLLATE utf8_unicode_ci NOT NULL,
+  `token` varchar(50) COLLATE utf8_unicode_ci NOT NULL,
+  `last_activity` datetime NOT NULL,
+  `creation_time` datetime NOT NULL,
+  `email_confirmed` tinyint(1) NOT NULL,
+  `phone_confirmed` tinyint(1) NOT NULL,
+  `customer_id` varchar(255) COLLATE utf8_unicode_ci NOT NULL,
+  `extra` varchar(255) COLLATE utf8_unicode_ci DEFAULT NULL,
+  `credits` float NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `token` (`token`),
+  UNIQUE KEY `email` (`email`),
+  UNIQUE KEY `phone` (`phone`)
+) ENGINE=InnoDB AUTO_INCREMENT=52 DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci;
+
+-- Cloud user data
+CREATE TABLE IF NOT EXISTS `users_data` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `user_id` int(11) NOT NULL DEFAULT 0,
+  `slug` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '0',
+  `value` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `UD1` (`user_id`),
+  CONSTRAINT `UD1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB AUTO_INCREMENT=311 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Cloud WhatsApp
+CREATE TABLE IF NOT EXISTS `whatsapp` (
+  `token` varchar(255) NOT NULL,
+  `phone_number_id` varchar(255) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Cloud agents
+CREATE TABLE IF NOT EXISTS `agents` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `admin_id` int(11) NOT NULL DEFAULT 0,
+  `email` varchar(255) COLLATE utf8_unicode_ci NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `email` (`email`),
+  KEY `FK_agents_users` (`admin_id`),
+  CONSTRAINT `FK_agents_users` FOREIGN KEY (`admin_id`) REFERENCES `users` (`id`)
+) ENGINE=InnoDB AUTO_INCREMENT=20 DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci ROW_FORMAT=COMPACT;
+
+-- Cloud membership counter
+CREATE TABLE IF NOT EXISTS `membership_counter` (
+  `user_id` int(11) DEFAULT NULL,
+  `count` int(11) NOT NULL,
+  `date` varchar(5) COLLATE utf8mb4_unicode_ci NOT NULL,
+  KEY `FK_membership_counter_users` (`user_id`),
+  CONSTRAINT `FK_membership_counter_users` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ========================================
+-- SUPPORT BOARD APPLICATION TABLES (with sb_ prefix)
+-- Used by script/include/functions.php
+-- ========================================
+
+-- Support Board users
+CREATE TABLE IF NOT EXISTS `sb_users` (
+  `id` INT NOT NULL AUTO_INCREMENT, 
+  `first_name` VARCHAR(100) NOT NULL, 
+  `last_name` VARCHAR(100) NOT NULL, 
+  `password` VARCHAR(100), 
+  `email` VARCHAR(191) UNIQUE, 
+  `profile_image` VARCHAR(191), 
+  `user_type` VARCHAR(10) NOT NULL, 
+  `creation_time` DATETIME NOT NULL, 
+  `token` VARCHAR(50) NOT NULL UNIQUE, 
+  `last_activity` DATETIME, 
+  `typing` INT DEFAULT -1, 
+  `department` TINYINT, 
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Support Board user data
+CREATE TABLE IF NOT EXISTS `sb_users_data` (
+  `id` INT NOT NULL AUTO_INCREMENT, 
+  `user_id` INT NOT NULL, 
+  `slug` VARCHAR(191) NOT NULL, 
+  `name` VARCHAR(191) NOT NULL, 
+  `value` TEXT NOT NULL, 
+  PRIMARY KEY (id), 
+  FOREIGN KEY (user_id) REFERENCES sb_users(id) ON DELETE CASCADE, 
+  UNIQUE INDEX sb_users_data_index (user_id, slug)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Support Board conversations
+CREATE TABLE IF NOT EXISTS `sb_conversations` (
+  `id` int NOT NULL AUTO_INCREMENT, 
+  `user_id` INT NOT NULL, 
+  `title` VARCHAR(191), 
+  `creation_time` DATETIME NOT NULL, 
+  `status_code` TINYINT DEFAULT 0, 
+  `department` SMALLINT, 
+  `agent_id` INT, 
+  `source` VARCHAR(2), 
+  `extra` VARCHAR(191), 
+  `extra_2` VARCHAR(191), 
+  `extra_3` VARCHAR(191), 
+  `tags` VARCHAR(191), 
+  PRIMARY KEY (id), 
+  FOREIGN KEY (agent_id) REFERENCES sb_users(id) ON DELETE CASCADE, 
+  FOREIGN KEY (user_id) REFERENCES sb_users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Support Board messages
+CREATE TABLE IF NOT EXISTS `sb_messages` (
+  `id` int NOT NULL AUTO_INCREMENT, 
+  `user_id` INT NOT NULL, 
+  `message` TEXT NOT NULL, 
+  `creation_time` DATETIME NOT NULL, 
+  `status_code` TINYINT DEFAULT 0, 
+  `attachments` TEXT, 
+  `payload` TEXT, 
+  `conversation_id` INT NOT NULL, 
+  PRIMARY KEY (id), 
+  FOREIGN KEY (user_id) REFERENCES sb_users(id) ON DELETE CASCADE, 
+  FOREIGN KEY (conversation_id) REFERENCES sb_conversations(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- Support Board settings
+CREATE TABLE IF NOT EXISTS `sb_settings` (
+  `name` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `value` longtext COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  PRIMARY KEY (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Support Board reports
+CREATE TABLE IF NOT EXISTS `sb_reports` (
+  `id` INT NOT NULL AUTO_INCREMENT, 
+  `name` VARCHAR(100) NOT NULL, 
+  `value` TEXT NOT NULL, 
+  `creation_time` DATETIME NOT NULL, 
+  `external_id` VARCHAR(100), 
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Support Board messaging platforms (duplicated with sb_ prefix)
+CREATE TABLE IF NOT EXISTS `sb_messenger` (
+  `token` varchar(255) NOT NULL,
+  `page_id` varchar(255) NOT NULL,
+  `page_token` varchar(500) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `sb_whatsapp` (
+  `token` varchar(255) NOT NULL,
+  `phone_number_id` varchar(255) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Data exporting was unselected.
+
+/*!40103 SET TIME_ZONE=IFNULL(@OLD_TIME_ZONE, 'system') */;
+/*!40101 SET SQL_MODE=IFNULL(@OLD_SQL_MODE, '') */;
+/*!40014 SET FOREIGN_KEY_CHECKS=IFNULL(@OLD_FOREIGN_KEY_CHECKS, 1) */;
+/*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
+/*!40111 SET SQL_NOTES=IFNULL(@OLD_SQL_NOTES, 1) */;

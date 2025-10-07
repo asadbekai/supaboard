@@ -1,0 +1,7 @@
+version: "2"
+
+tunnels:
+  minio-api:
+    proto: http
+    addr: minio:9000
+

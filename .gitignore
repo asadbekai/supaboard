@@ -1,0 +1,48 @@
+# Ignore all files inside script/config/ but keep the folder
+script/config/*
+
+# Keep the folder structure (optional)
+!script/config/.gitkeep
+
+# Ignore Let's Encrypt certificates and SSL files
+docker/letsencrypt/acme.json
+docker/letsencrypt/
+letsencrypt/
+
+# Ignore Docker volumes and sensitive data
+*.pem
+*.key
+*.crt
+
+# Environment files
+*.env
+.env.local
+.env.*.local
+docker/environment.conf
+
+# Actual configuration files with real credentials (not templates)
+script/config.php
+docker/config-docker.php
+docker/config-docker-demo.php
+
+# MinIO and storage credentials
+account/minio-upload.php
+
+# API keys and sensitive settings (actual files, not examples)
+# Note: Keep account/*_example.* files in git as templates
+
+# Backups may contain sensitive data
+account/backup/
+*.zip
+
+# Database dumps
+*.sql
+!docker/sb_cloud_complete.sql
+!sb_cloud.sql
+
+# Uploads may contain user data
+script/uploads/
+account/media/invoice.pdf
+
+# Let's Encrypt certificates
+letsencrypt/acme.json
