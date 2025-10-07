@@ -160,6 +160,14 @@ function sb_whatsapp_schedule_batch_processing($conversation_id, $delay_seconds)
  * Process expired batches (called by cron)
  */
 function sb_whatsapp_batch_process_expired() {
+    // Check if table exists before processing
+    $table_exists = sb_db_get("SHOW TABLES LIKE 'sb_wa_message_queue'");
+    if (!$table_exists) {
+        // Table doesn't exist yet - initialize it on first use
+        sb_whatsapp_batch_init();
+        return; // No messages to process on first run
+    }
+    
     $batch_delay = 5; // 5 seconds - wait for users to finish their thought burst
     $cutoff_time = date('Y-m-d H:i:s', time() - intval($batch_delay));
     
