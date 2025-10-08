@@ -78,6 +78,23 @@ CREATE TABLE IF NOT EXISTS `whatsapp` (
   `phone_number_id` varchar(255) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Cloud token usage log (tracks actual AI token consumption)
+CREATE TABLE IF NOT EXISTS `token_usage_log` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `user_id` int(11) NOT NULL,
+  `conversation_id` int(11) DEFAULT NULL,
+  `operation_type` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `model` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `tokens_used` int(11) NOT NULL DEFAULT 0,
+  `cost` decimal(10,6) NOT NULL DEFAULT 0.000000,
+  `timestamp` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `FK_token_usage_users` (`user_id`),
+  KEY `idx_timestamp` (`timestamp`),
+  KEY `idx_user_timestamp` (`user_id`, `timestamp`),
+  CONSTRAINT `FK_token_usage_users` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `agents` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `admin_id` int(11) NOT NULL DEFAULT 0,

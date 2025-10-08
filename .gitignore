@@ -31,8 +31,6 @@ script/config.php
 docker/config-docker.php
 docker/config-docker-demo.php
 
-# MinIO and storage credentials
-account/minio-upload.php
 
 # API keys and sensitive settings (actual files, not examples)
 # Note: Keep account/*_example.* files in git as templates
