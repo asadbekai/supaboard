@@ -1372,7 +1372,7 @@ function sb_generate_sitemap($url) {
  *
  */
 
-function sb_open_ai_curl($url_part, $post_fields = [], $type = 'POST') {
+function sb_open_ai_curl($url_part, $post_fields = [], $type = 'POST', $conversation_id = false) {
     if (sb_cloud_membership_has_credits('open-ai')) {
         $open_ai_key = sb_open_ai_key();
         $response = sb_curl('https://api.openai.com/v1/' . $url_part, json_encode($post_fields, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE), ['Content-Type: application/json', 'Authorization: Bearer ' . $open_ai_key], $type, 30);
@@ -1385,7 +1385,7 @@ function sb_open_ai_curl($url_part, $post_fields = [], $type = 'POST') {
             if (!$tokens) {
                 return sb_error('no-usage', 'sb_open_ai_curl');
             }
-            sb_cloud_membership_use_credits($model, 'open-ai', $tokens);
+            sb_cloud_membership_use_credits($model, 'open-ai', $tokens, $conversation_id);
         }
         return $response;
     }
@@ -1637,7 +1637,7 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
                     $properties[$entity] = ['type' => 'string', 'description' => $entity_description];
                     $query_['messages'] = [['role' => 'user', 'content' => $message]];
                     $query_['response_format'] = ['type' => 'json_schema', 'json_schema' => ['name' => $entity, 'schema' => ['type' => 'object', 'properties' => $properties, 'required' => [$entity], 'additionalProperties' => false], 'strict' => true]];
-                    $response_json = sb_open_ai_curl($url_part, $query_);
+                    $response_json = sb_open_ai_curl($url_part, $query_, 'POST', $conversation_id);
                     if ($response_json && !empty($response_json['choices'])) {
                         $response_json = sb_isset(json_decode(sb_isset($response_json['choices'][0]['message'], 'content', '[]'), true), $entity);
                         if ($response_json) {
@@ -1846,7 +1846,7 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
                     $tools = $query['tools'];
                     $query['messages'][0]['content'] = '';
                     $query['tools'] = [];
-                    $response = sb_open_ai_curl($url_part, $query);
+                    $response = sb_open_ai_curl($url_part, $query, 'POST', $conversation_id);
                     $query['messages'][0]['content'] = $query_messages[0]['content'];
                     $query['tools'] = $tools;
                     $continue = empty($response['choices']) || empty($response['choices'][0]['message']);
@@ -1862,7 +1862,7 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
                     if ($human_takeover_tool) {
                         array_shift($query['tools']);
                     }
-                    $response = sb_open_ai_curl($url_part, $query);
+                    $response = sb_open_ai_curl($url_part, $query, 'POST', $conversation_id);
                     $continue = empty($response['choices']);
                     if (!$continue && empty($response['choices'][0]['message']['tool_calls'])) {
                         $open_ai_response = $response['choices'][0]['message'];
@@ -1887,7 +1887,7 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
                 }
             }
             if ($continue && !$is_function_calling_only) {
-                $response = sb_open_ai_curl($url_part, $query);
+                $response = sb_open_ai_curl($url_part, $query, 'POST', $conversation_id);
             }
         }
         if ($SB_OPEN_AI_PLAYGROUND !== null) {
@@ -1931,7 +1931,7 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
                     $tool_calls = $tool_calls[0];
                     array_push($query_messages, $response_message, ['role' => 'tool', 'content' => json_encode($function_calling[2], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE), 'tool_call_id' => $tool_calls['id']]);
                     $query['messages'] = $query_messages;
-                    $response = sb_open_ai_curl('chat/completions', $query);
+                    $response = sb_open_ai_curl('chat/completions', $query, 'POST', $conversation_id);
                     if (isset($response['error'])) {
                         return [false, $response];
                     }

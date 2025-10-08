@@ -3150,15 +3150,21 @@ function sb_cloud_membership_has_credits($source = false, $notification = true) 
         require_once(SB_CLOUD_PATH . '/account/functions.php');
         $user_id = db_escape(account()['user_id'], true);
         if ($user_id) {
-            $user_info = db_get('SELECT credits, email FROM users WHERE id = ' . $user_id);
-            $credits = sb_isset($user_info, 'credits', 0);
-            $continue = $credits < 1 && super_get_user_data('auto_recharge', $user_id) ? membership_auto_recharge() : true;
-            if ($continue === true && $credits <= 0 && $notification && cloud_suspended_notifications_counter($user_id, false, true) < 2) {
+            // NEW TOKEN WALLET SYSTEM: Check token_balance instead of USD credits
+            $user_info = db_get('SELECT token_balance, credits, email FROM users WHERE id = ' . $user_id);
+            $token_balance = intval(sb_isset($user_info, 'token_balance', 0));
+            $credits_usd = floatval(sb_isset($user_info, 'credits', 0)); // Legacy fallback
+            
+            // Use token_balance if available, otherwise fall back to credits (backward compatibility)
+            $has_balance = $token_balance > 0 || $credits_usd > 0;
+            
+            $continue = !$has_balance && super_get_user_data('auto_recharge', $user_id) ? membership_auto_recharge() : true;
+            if ($continue === true && !$has_balance && $notification && cloud_suspended_notifications_counter($user_id, false, true) < 2) {
                 $email = [super_get_setting('email_subject_no_credits'), super_get_setting('email_template_no_credits')];
                 send_email(sb_isset($user_info, 'email'), $email[0], $email[1]);
                 cloud_suspended_notifications_counter($user_id, true, true);
             }
-            return $credits > 0;
+            return $has_balance;
         }
         return false;
     }

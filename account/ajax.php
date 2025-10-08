@@ -48,6 +48,19 @@ if (isset($_POST['function'])) {
             ajax_response(membership_get_active());
         case 'token-usage-stats':
             ajax_response(membership_get_token_usage_monthly(get_active_account_id()));
+        case 'wallet-balance':
+            ajax_response(wallet_get_balance(sb_isset($_POST, 'user_id', get_active_account_id())));
+        case 'wallet-add-tokens':
+            ajax_response(wallet_add_tokens($_POST['user_id'], $_POST['tokens'], sb_isset($_POST, 'note')));
+        case 'wallet-deduct-tokens':
+            ajax_response(wallet_deduct_tokens($_POST['user_id'], $_POST['tokens'], sb_isset($_POST, 'note')));
+        case 'get-token-usage-history':
+            $result = wallet_get_transactions(get_active_account_id(), sb_isset($_POST, 'date_from'), sb_isset($_POST, 'date_to'), sb_isset($_POST, 'limit', 100));
+            ajax_response($result);
+        case 'get-token-chart-data':
+            $user_id = get_active_account_id();
+            $stats = membership_get_token_usage_stats($user_id, date('Y-m-01'), date('Y-m-t'));
+            ajax_response($stats);
         case 'super-login':
             ajax_response(super_login($_POST['email'], $_POST['password']));
         case 'purchase-white-label':

@@ -38,6 +38,7 @@ if (sb_isset($_GET, 'payment_type') == 'credits' && PAYMENT_PROVIDER == 'stripe'
     <script id="sbinit" src="../script/js/<?php echo sb_is_debug() ? 'main' : 'min/main.min' ?>.js?v=<?php echo SB_VERSION ?>"></script>
     <link rel="stylesheet" href="../script/css/admin.css?v=<?php echo SB_VERSION ?>" type="text/css" media="all" />
     <link rel="stylesheet" href="../script/css/responsive-admin.css?v=<?php echo SB_VERSION ?>" media="(max-width: 464px)" />
+    <link rel="stylesheet" href="css/token-usage.css?v=<?php echo SB_VERSION ?>" type="text/css" media="all" />
     <?php
     if ($rtl) {
         echo '<link rel="stylesheet" href="../script/css/rtl-admin.css?v=' . SB_VERSION . '" />';
@@ -79,7 +80,13 @@ if (sb_isset($_GET, 'payment_type') == 'credits' && PAYMENT_PROVIDER == 'stripe'
     // $expired = $membership['price'] != 0 && (!$expiration || time() > $expiration->getTimestamp());
     $expired = false; // Always false - validation disabled
     $shopify = defined('SHOPIFY_CLIENT_ID') ? super_get_user_data('shopify_shop', get_active_account_id()) : false;
-    echo '<script>var messages_volume = [' . implode(',', membership_volume()) . ']; var membership = { quota: ' . $membership['quota'] . ', count: ' . $membership['count'] . ', expired: false' . (isset($membership['quota_agents']) ? (', quota_agents: ' . $membership['quota_agents'] . ', count_agents: ' . $membership['count_agents']) : '') . ', credits: ' . $membership['credits'] . ' }; var CLOUD_USER_ID = ' . account()['user_id'] . '; var CLOUD_CURRENCY = "' . strtoupper(membership_currency()) . '"; var TWILIO_SMS = ' . (defined('CLOUD_TWILIO_SID') && !empty(CLOUD_TWILIO_SID) ? 'true' : 'false') . '; var external_integration = "' . ($shopify ? 'shopify' : '') . '";</script>' . PHP_EOL; ?>
+    
+    // NEW TOKEN WALLET SYSTEM: Get token balance instead of message quota
+    $user_id = account()['user_id'];
+    $user_data = db_get('SELECT token_balance FROM users WHERE id = ' . $user_id);
+    $token_balance = intval(sb_isset($user_data, 'token_balance', 0));
+    
+    echo '<script>var messages_volume = []; var membership = { quota: 999999999, count: 0, expired: false, token_balance: ' . $token_balance . ' }; var CLOUD_USER_ID = ' . $user_id . '; var CLOUD_CURRENCY = "' . strtoupper(membership_currency()) . '"; var TWILIO_SMS = ' . (defined('CLOUD_TWILIO_SID') && !empty(CLOUD_TWILIO_SID) ? 'true' : 'false') . '; var external_integration = "' . ($shopify ? 'shopify' : '') . '";</script>' . PHP_EOL; ?>
     <div class="sb-account-box sb-admin sb-loading">
         <div class="sb-top-bar">
             <div>
@@ -105,6 +112,9 @@ if (sb_isset($_GET, 'payment_type') == 'credits' && PAYMENT_PROVIDER == 'stripe'
                     </li>
                     <li id="nav-membership">
                         <?php sb_e('Membership') ?>
+                    </li>
+                    <li id="nav-token-usage">
+                        <?php sb_e('Token Usage') ?>
                     </li>
                     <li id="nav-invoices">
                         <?php sb_e(PAYMENT_PROVIDER == 'stripe' ? 'Invoices' : 'Payments') ?>
@@ -172,6 +182,25 @@ if (sb_isset($_GET, 'payment_type') == 'credits' && PAYMENT_PROVIDER == 'stripe'
                     <?php
                     button_cancel_membership($membership);
                     ?>
+                </div>
+                <div id="tab-token-usage" class="sb-loading">
+                    <h2 class="addons-title first-title">
+                        <?php sb_e('Token Usage History') ?>
+                    </h2>
+                    <p>
+                        <?php sb_e('View detailed token consumption for each AI interaction. All timestamps are in your local timezone.') ?>
+                    </p>
+                    <table class="sb-table sb-table-token-usage">
+                        <thead>
+                            <tr>
+                                <th><?php sb_e('Date') ?></th>
+                                <th><?php sb_e('Client') ?></th>
+                                <th><?php sb_e('AI Provider') ?></th>
+                                <th><?php sb_e('Tokens Used') ?></th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
                 </div>
                 <div id="tab-invoices" class="sb-loading">
                     <h2 class="addons-title first-title">
@@ -255,12 +284,10 @@ if (sb_isset($_GET, 'payment_type') == 'credits' && PAYMENT_PROVIDER == 'stripe'
 <?php
 
 function box_membership($membership) {
-    $membership_type = sb_defined('SB_CLOUD_MEMBERSHIP_TYPE', 'messages');
-    $membership_type_ma = $membership_type == 'messages-agents';
-    $name = $membership_type_ma ? 'messages' : $membership_type;
-    $box_two = $membership_type_ma && isset($membership['count_agents']) && isset($membership['quota_agents']) ? '<div><span>' . $membership['count_agents'] . ' / <span class="membership-quota">' . ($membership['quota_agents'] == 9999 ? '∞' : $membership['quota_agents']) . '</span></span> <span>' . sb_('Agents') . '</span></div>' : '';
+    // NEW TOKEN WALLET SYSTEM: Show only active membership, no message limits
     $price_string = $membership['price'] == 0 ? '' : (substr($membership['expiration'], -2) == '37' ? '<span id="membership-appsumo" data-id="' . account_get_payment_id() . '"></span>' : (mb_strtoupper($membership['currency']) . ' ' . $membership['price'] . ' ' . membership_get_period_string($membership['period'])));
-    echo '<div class="box-maso box-membership"><div class="box-black"><h2>' . sb_(date('F')) . ', ' . date('Y') . '</h2><div><div><span>' . $membership['count'] . ' / <span class="membership-quota">' . $membership['quota'] . '</span></span> <span>' . sb_($name) . '</span></div>' . $box_two . '</div></div><div class="box-black"><h2>' . sb_('Active Membership') . '</h2><div><div><span class="membership-name">' . sb_($membership['name']) . '</span> <span class="membership-price" data-currency="' . $membership['currency'] . '">' . $price_string . '</span></div></div></div></div>';
+    
+    echo '<div class="box-maso box-membership"><div class="box-black"><h2>' . sb_('Active Membership') . '</h2><div><div><span class="membership-name">' . sb_($membership['name']) . '</span> <span class="membership-price" data-currency="' . $membership['currency'] . '">' . $price_string . '</span></div></div></div></div>';
 }
 
 function box_membership_plans($active_membership_id, $expired = false) {
@@ -308,7 +335,13 @@ function box_credits($auto_recharge = true) {
         $code_prices .= '<option value="' . $prices[$i] . '">' . $currency . ' ' . $prices[$i] . '</option>';
     }
     $user_id = db_escape(account()['user_id'], true);
-    $credits = sb_isset(db_get('SELECT credits FROM users WHERE id = ' . $user_id), 'credits', 0);
+    
+    // NEW TOKEN WALLET SYSTEM: Get actual token balance (not USD)
+    $user_data = db_get('SELECT token_balance, credits FROM users WHERE id = ' . $user_id);
+    $token_balance = intval(sb_isset($user_data, 'token_balance', 0));
+    $token_balance_formatted = membership_format_token_number($token_balance);
+    $credits_usd = floatval(sb_isset($user_data, 'credits', 0)); // Legacy USD balance (kept for backward compatibility)
+    
     $checked = super_get_user_data('auto_recharge', $user_id) ? ' checked' : '';
     
     // Get token usage stats (with error handling for migration compatibility)
@@ -321,11 +354,8 @@ function box_credits($auto_recharge = true) {
         $total_ai_tokens = '0';
     }
     
-    // Convert balance (USD) to estimated token capacity
-    // Using GPT-4o rate: 0.000015 per token as baseline
-    $token_capacity = $credits > 0 ? membership_format_token_number(intval($credits / 0.00003)) : '0';
-    
-    echo '<h2 id="credits" class="addons-title">' . sb_('Tokens') . '</h2><p>' . str_replace('{R}', '<a href="' . (defined('SB_CLOUD_DOCS') ? SB_CLOUD_DOCS : '') . '#cloud-tokens" target="_blank" class="sb-link-text">' . sb_('here') . '</a>', sb_('Tokens are required to use AI features in automatic sync mode. If you don\'t want to buy tokens, switch to manual sync mode and use your own API key. For more details click {R}.')) . '</p><div class="box-maso maso-box-credits"><div class="box-black"><h2>' . sb_('Available Token Capacity') . '</h2><div>' . $token_capacity . ' tokens</div><small style="opacity:0.7;font-size:11px;">Balance: $' . number_format($credits, 2) . ' USD</small></div><div class="box-black"><h2>' . sb_('AI Tokens Used This Month') . '</h2><div id="ai-tokens-used">' . $total_ai_tokens . ' tokens</div></div><div><h2>' . sb_('Add tokens') . '</h2><div><div id="add-credits" data-type="text" class="sb-input"><select><option></option>' . $code_prices . '</select></div></div></div>' . (in_array(PAYMENT_PROVIDER, ['stripe', 'yoomoney']) && $auto_recharge ? '<div><h2>' . sb_('Auto recharge') . '</h2><div><div id="credits-recharge" data-type="checkbox" class="sb-input"><input type="checkbox"' . $checked . '></div></div></div>' : '') . '</div>';
+    // NEW TOKEN WALLET SYSTEM: Clean token display
+    echo '<h2 id="credits" class="addons-title">' . sb_('Tokens') . '</h2><p>' . sb_('Your token balance is managed by your administrator. View detailed usage in the Token Usage tab.') . '</p><div class="box-maso maso-box-credits"><div class="box-black"><h2>' . sb_('Available Balance') . '</h2><div class="token-balance-large">' . $token_balance_formatted . '</div><span class="token-label">tokens</span></div><div class="box-black"><h2>' . sb_('Used This Month') . '</h2><div class="token-balance-large">' . $total_ai_tokens . '</div><span class="token-label">tokens</span></div></div>';
 }
 
 function box_addons() {
@@ -386,9 +416,9 @@ function account_js() {
 }
 
 function box_chart() {
-    if (in_array(sb_defined('SB_CLOUD_MEMBERSHIP_TYPE', 'messages'), ['messages', 'messages-agents'])) {
-        echo '<div class="chart-box"><div><h2 class="addons-title">' . sb_('Monthly usage in') . ' ' . date('Y') . '</h2><p>' . sb_('The number of messages sent monthly, all messages are counted, including messages from agents, administrators and chatbot.') . '</p></div></div><canvas id="chart-usage" class="sb-loading" height="100"></canvas>';
-    }
+    // Always show token usage chart
+    $current_month = date('F Y');
+    echo '<div class="chart-box"><div><h2 class="addons-title">' . sb_('Token Usage in') . ' ' . $current_month . '</h2><p>' . sb_('Daily AI token consumption throughout the month. Each bar represents the total tokens used per day.') . '</p></div></div><canvas id="chart-usage" class="sb-loading" height="100"></canvas>';
 }
 
 ?>

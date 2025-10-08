@@ -18,6 +18,9 @@ use PHPMailer\PHPMailer\Exception;
 if (!defined('SB_VERSION')) {
     require_once(dirname(dirname(__FILE__)) . '/script/include/functions.php');
 }
+
+// Include wallet API functions
+require_once(__DIR__ . '/wallet_functions.php');
 global $CLOUD_CONNECTION;
 global $CUSTOMER_CONNECTION;
 global $ACTIVE_ACCOUNT;
@@ -754,54 +757,32 @@ function membership_custom_payment($amount, $metadata_id) {
 }
 
 function membership_use_credits($spending_source, $extra = false, $conversation_id = false) {
-    // $spending_sources cost based on the highest cost between the input and the output / 1.000.000
-    $spending_sources = [
-        'es' => 0.002,
-        'cx' => 0.007,
-        'es-audio' => 0.000433,
-        'cx-audio' => 0.001,
-        'translation' => 0.00002,
-        'gpt-3.5-turbo-instruct' => 0.000002,
-        'gpt-3.5-turbo' => 0.000002,
-        'gpt-3.5-turbo-0125' => 0.000001,
-        'gpt-3.5-turbo-1106' => 0.000002,
-        'gpt-4' => 0.00003,
-        'gpt-4-32k' => 0.00006,
-        'gpt-4-turbo' => 0.00003,
-        'gpt-4o' => 0.000015,
-        'gpt-4o-mini' => 0.00000015,
-        'gpt-4.1-nano' => 0.0000004,
-        'gpt-4.1-mini' => 0.0000016,
-        'gpt-4.1' => 0.000008,
-        'o1' => 0.00006,
-        'o1-mini' => 0.000012,
-        'o3-mini' => 0.0000044,
-        'o4-mini' => 0.0000044,
-        'ada' => 0.0000001,
-        'text-embedding-3-small' => 0.00000002,
-        'whisper' => 0.0001
-    ];
+    // NEW TOKEN WALLET SYSTEM: Deduct actual tokens used (no pricing calculations)
+    // $extra contains the actual token count from OpenAI API or calculated tokens
     
     $tokens_used = 0;
-    $is_ai_model = false;
+    $user_id = get_active_account_id();
     
+    // Calculate tokens based on operation type
     switch ($spending_source) {
         case 'whisper':
         case 'cx-audio':
         case 'es-audio':
+            // Audio: estimate tokens from file size
             $browser = sb_isset($_SERVER, 'HTTP_SEC_CH_UA', '');
             $divider = 18;
             if (strpos($browser, 'Opera') !== false) {
                 $divider = 8;
             }
             $amount = ($spending_source == 'whisper' ? filesize($extra) : $extra) / 1000 / $divider;
-            $spending_sources[$spending_source] = $spending_sources[$spending_source] * $amount;
-            $tokens_used = intval($extra);
+            $tokens_used = intval($amount * 100); // Estimate tokens for audio
             break;
+            
         case 'translation':
-            $spending_sources[$spending_source] = $spending_sources[$spending_source] * strlen($extra);
+            // Translation: character count as rough token estimate
             $tokens_used = strlen($extra);
             break;
+            
         case 'text-embedding-3-small':
         case 'ada':
         case 'o1':
@@ -820,21 +801,39 @@ function membership_use_credits($spending_source, $extra = false, $conversation_
         case 'gpt-3.5-turbo-0125':
         case 'gpt-3.5-turbo-1106':
         case 'gpt-3.5-turbo-instruct':
-            $spending_sources[$spending_source] = $spending_sources[$spending_source] * $extra;
-            $tokens_used = intval($extra); // $extra contains the actual token count from OpenAI API
-            $is_ai_model = true;
+        case 'es':
+        case 'cx':
+            // AI models: $extra contains the actual token count from OpenAI API
+            $tokens_used = intval($extra);
             break;
     }
     
-    $amount = sb_isset($spending_sources, $spending_source) * 2;
-    $user_id = get_active_account_id();
-    
-    // Log token usage to the new table
-    if ($amount && $tokens_used > 0) {
-        membership_log_token_usage($user_id, $conversation_id, $spending_source, $spending_source, $tokens_used, $amount);
+    // Skip if no tokens to deduct
+    if ($tokens_used <= 0) {
+        return false;
     }
     
-    return $amount ? db_query('UPDATE users SET credits = credits - ' . $amount . ' WHERE id = ' . $user_id) : false;
+    // Check if user has sufficient token balance
+    $current_balance = db_get('SELECT token_balance FROM users WHERE id = ' . $user_id);
+    $current_balance = intval(sb_isset($current_balance, 'token_balance', 0));
+    
+    if ($current_balance < $tokens_used) {
+        // Insufficient tokens
+        return sb_error('insufficient-tokens', 'membership_use_credits', [
+            'required' => $tokens_used,
+            'available' => $current_balance
+        ]);
+    }
+    
+    // Deduct tokens from user balance
+    $deduct_result = db_query('UPDATE users SET token_balance = token_balance - ' . $tokens_used . ' WHERE id = ' . $user_id . ' AND token_balance >= ' . $tokens_used);
+    
+    // Log token usage (cost set to NULL for new wallet system)
+    if ($deduct_result && $tokens_used > 0) {
+        membership_log_token_usage($user_id, $conversation_id, $spending_source, $spending_source, $tokens_used, null);
+    }
+    
+    return $deduct_result;
 }
 
 function membership_set_auto_recharge($enabled) {
@@ -3162,9 +3161,10 @@ function membership_get_token_usage_stats($user_id, $date_from = false, $date_to
     // Get tokens by model
     $by_model = db_get('SELECT model, SUM(tokens_used) as tokens, SUM(cost) as cost, COUNT(*) as count FROM token_usage_log ' . $where . ' GROUP BY model ORDER BY tokens DESC', false);
     
-    // Get daily usage for charts (last 30 days)
-    $date_30_days_ago = date('Y-m-d', strtotime('-30 days'));
-    $daily = db_get('SELECT DATE(timestamp) as date, SUM(tokens_used) as tokens, SUM(cost) as cost FROM token_usage_log WHERE user_id = ' . $user_id . ' AND timestamp >= "' . $date_30_days_ago . '" GROUP BY DATE(timestamp) ORDER BY date ASC', false);
+    // Get daily usage for current month
+    $month_start = date('Y-m-01');
+    $month_end = date('Y-m-t');
+    $daily = db_get('SELECT DATE(timestamp) as date, SUM(tokens_used) as tokens, SUM(cost) as cost FROM token_usage_log WHERE user_id = ' . $user_id . ' AND timestamp >= "' . $month_start . '" AND timestamp <= "' . $month_end . ' 23:59:59" GROUP BY DATE(timestamp) ORDER BY date ASC', false);
     
     return [
         'total_tokens' => intval(sb_isset($totals, 'total_tokens', 0)),

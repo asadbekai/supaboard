@@ -138,27 +138,131 @@
 
             box_account.on('click', ' > .sb-tab > .sb-nav li', function () {
                 let tab_id = $(this).attr('id').replace('nav-', '');
+                console.log('Nav clicked! Tab ID:', tab_id);
                 if (tab_id == 'membership') {
                     if (chart_cnt.isLoading()) {
-                        $.getScript(CLOUD_URL + '/script/vendor/chart.min.js', () => {
-                            chart_cnt.stopLoading();
-                            chart = new Chart(chart_cnt, {
-                                type: 'bar',
-                                data: {
-                                    labels: [sb_('January'), sb_('February'), sb_('March'), sb_('April'), sb_('May'), sb_('June'), sb_('July'), sb_('August'), sb_('September'), sb_('October'), sb_('November'), sb_('December')],
-                                    datasets: [{
-                                        data: messages_volume,
-                                        backgroundColor: '#009BFC'
-                                    }],
-                                }, options: {
-                                    legend: {
-                                        display: false
-                                    }
+                        // Load token usage chart data
+                        ajax('get-token-chart-data', {}, (response) => {
+                            if (response && response.daily) {
+                                // Parse daily data
+                                let labels = [];
+                                let data = [];
+                                
+                                // Fill in all days of the month
+                                const daysInMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
+                                for (let day = 1; day <= daysInMonth; day++) {
+                                    labels.push(day.toString());
+                                    data.push(0);
                                 }
-                            });
+                                
+                                // Fill actual usage data
+                                response.daily.forEach(item => {
+                                    const day = parseInt(item.date.split('-')[2]);
+                                    data[day - 1] = parseInt(item.tokens);
+                                });
+                                
+                                // Create chart
+                                $.getScript(CLOUD_URL + '/script/vendor/chart.min.js', () => {
+                                    chart_cnt.stopLoading();
+                                    chart = new Chart(chart_cnt, {
+                                        type: 'bar',
+                                        data: {
+                                            labels: labels,
+                                            datasets: [{
+                                                data: data,
+                                                backgroundColor: '#009BFC',
+                                                borderRadius: 4
+                                            }],
+                                        }, 
+                                        options: {
+                                            legend: {
+                                                display: false
+                                            },
+                                            scales: {
+                                                yAxes: [{
+                                                    ticks: {
+                                                        beginAtZero: true,
+                                                        callback: function(value) {
+                                                            if (value >= 1000000) return (value/1000000).toFixed(1) + 'M';
+                                                            if (value >= 1000) return (value/1000).toFixed(1) + 'K';
+                                                            return value;
+                                                        }
+                                                    }
+                                                }],
+                                                xAxes: [{
+                                                    scaleLabel: {
+                                                        display: true,
+                                                        labelString: 'Day of Month'
+                                                    }
+                                                }]
+                                            },
+                                            tooltips: {
+                                                callbacks: {
+                                                    label: function(tooltipItem) {
+                                                        return tooltipItem.yLabel.toLocaleString() + ' tokens';
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    });
+                                });
+                            }
                         });
                     }
                     setTimeout(() => { banners('suspended') }, 300);
+                }
+                if (tab_id == 'token-usage') {
+                    console.log('Token usage clicked!');
+                    let tab = box_account.find('#tab-token-usage');
+                    console.log('Tab found:', tab.length, 'Has sb-loading:', tab.hasClass('sb-loading'));
+                    if (tab.hasClass('sb-loading')) {
+                        console.log('Starting AJAX call...');
+                        ajax('get-token-usage-history', {}, (response) => {
+                            console.log('Token usage response:', response);
+                            let code = '';
+                            try {
+                                if (response && response.transactions && response.transactions.length > 0) {
+                                    let transactions = response.transactions;
+                                    for (var i = 0; i < transactions.length; i++) {
+                                        let tx = transactions[i];
+                                        let date = new Date(tx.timestamp);
+                                        let formattedDate = date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                                        let tokensDisplay = '-';
+                                        if (tx.tokens_used > 0) {
+                                            if (tx.tokens_used >= 1000000) {
+                                                tokensDisplay = (tx.tokens_used / 1000000).toFixed(2) + 'M';
+                                            } else if (tx.tokens_used >= 1000) {
+                                                tokensDisplay = (tx.tokens_used / 1000).toFixed(1) + 'K';
+                                            } else {
+                                                tokensDisplay = tx.tokens_used.toString();
+                                            }
+                                        }
+                                        
+                                        // Get client name
+                                        let clientName = tx.client_name || 'System';
+                                        
+                                        // Always show "Sapienta AI" for any OpenAI model
+                                        let aiProvider = 'Sapienta AI';
+                                        
+                                        code += `<tr>
+                                            <td>${formattedDate}</td>
+                                            <td>${clientName}</td>
+                                            <td>${aiProvider}</td>
+                                            <td class="sb-token-count">${tokensDisplay}</td>
+                                        </tr>`;
+                                    }
+                                    tab.find('tbody').html(code);
+                                } else {
+                                    tab.find('tbody').html('<tr><td colspan="4" style="text-align:center;padding:40px;">No AI interactions yet. Start chatting with customers to see token usage.</td></tr>');
+                                }
+                            } catch(e) {
+                                console.error('Error rendering token usage:', e);
+                                tab.find('tbody').html('<tr><td colspan="4" style="text-align:center;padding:40px;color:red;">Error loading data. Please refresh the page.</td></tr>');
+                            }
+                            tab.removeClass('sb-loading');
+                            console.log('Loading removed');
+                        });
+                    }
                 }
                 if (tab_id == 'profile') {
                     setTimeout(() => { banners('verify') }, 1000);
