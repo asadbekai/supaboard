@@ -11,8 +11,13 @@
 
 require_once('../include/functions.php');
 if (sb_is_cloud()) {
-    $data = json_decode(openssl_decrypt(base64_decode(isset($_POST['cloud']) ? $_POST['cloud'] : $_COOKIE['sb-cloud']), 'AES-256-CBC', hash('sha256', SB_CLOUD_KEY), 0, substr(hash('sha256', 'supportboard_iv'), 0, 16)), true);
-    require_once(SB_CLOUD_PATH . '/script/config/config_' . $data['token'] . '.php');
+    $cloud_data = isset($_POST['cloud']) ? $_POST['cloud'] : (isset($_COOKIE['sb-cloud']) ? $_COOKIE['sb-cloud'] : null);
+    if ($cloud_data) {
+        $data = json_decode(openssl_decrypt(base64_decode($cloud_data), 'AES-256-CBC', hash('sha256', SB_CLOUD_KEY), 0, substr(hash('sha256', 'supportboard_iv'), 0, 16)), true);
+        if ($data && isset($data['token'])) {
+            require_once(SB_CLOUD_PATH . '/script/config/config_' . $data['token'] . '.php');
+        }
+    }
 }
 if (defined('SB_CROSS_DOMAIN') && SB_CROSS_DOMAIN) {
     header('Access-Control-Allow-Origin: *');
@@ -47,11 +52,12 @@ if (isset($_FILES['file'])) {
                 array_push($response, getimagesize($path));
                 
                 // Use MinIO for image uploads if available
-                if (file_exists('../account/minio-upload.php')) {
-                    error_log("🔗 [UPLOAD DEBUG] MinIO upload file found, attempting MinIO upload");
+                $minio_upload_path = dirname(dirname(__DIR__)) . '/account/minio-upload.php';
+                if (file_exists($minio_upload_path)) {
+                    error_log("🔗 [UPLOAD DEBUG] MinIO upload file found at: {$minio_upload_path}");
                     
                     // Include MinIO upload function
-                    include_once('../account/minio-upload.php');
+                    include_once($minio_upload_path);
                     
                     // Try to upload to MinIO
                     error_log("📤 [UPLOAD DEBUG] Calling upload_to_minio with file: {$path}");
@@ -67,7 +73,7 @@ if (isset($_FILES['file'])) {
                         error_log("❌ [UPLOAD DEBUG] MinIO upload failed, using local URL: {$url}");
                     }
                 } else {
-                    error_log("⚠️ [UPLOAD DEBUG] MinIO upload file not found at ../account/minio-upload.php");
+                    error_log("⚠️ [UPLOAD DEBUG] MinIO upload file not found at: {$minio_upload_path}");
                 }
             }
             if (sb_get_multi_setting('amazon-s3', 'amazon-s3-active') || defined('SB_CLOUD_AWS_S3')) {
@@ -86,5 +92,3 @@ if (isset($_FILES['file'])) {
 } else {
     die(json_encode(['error', 'Support Board Error: Key file in $_FILES not found.']));
 }
-
-?>
