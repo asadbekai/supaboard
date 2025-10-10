@@ -3168,7 +3168,11 @@ function membership_get_token_usage_stats($user_id, $date_from = false, $date_to
         ];
     }
     
-    $where = 'WHERE user_id = ' . $user_id;
+    // IMPORTANT: Exclude admin operations and embeddings from usage stats
+    // Admin operations: admin_add, admin_deduct
+    // Embeddings: text-embedding-3-small, ada (background operations for knowledge base)
+    // Only count actual user-facing AI model usage (chatbot conversations)
+    $where = 'WHERE user_id = ' . $user_id . ' AND operation_type NOT IN ("admin_add", "admin_deduct", "text-embedding-3-small", "ada")';
     
     if ($date_from) {
         $where .= ' AND timestamp >= "' . db_escape($date_from) . '"';
@@ -3177,16 +3181,16 @@ function membership_get_token_usage_stats($user_id, $date_from = false, $date_to
         $where .= ' AND timestamp <= "' . db_escape($date_to) . '"';
     }
     
-    // Get total tokens and cost
+    // Get total tokens and cost (only actual usage, not admin operations)
     $totals = db_get('SELECT SUM(tokens_used) as total_tokens, SUM(cost) as total_cost FROM token_usage_log ' . $where);
     
-    // Get tokens by model
+    // Get tokens by model (only actual usage, not admin operations)
     $by_model = db_get('SELECT model, SUM(tokens_used) as tokens, SUM(cost) as cost, COUNT(*) as count FROM token_usage_log ' . $where . ' GROUP BY model ORDER BY tokens DESC', false);
     
-    // Get daily usage for current month
+    // Get daily usage for current month (only actual usage, not admin operations or embeddings)
     $month_start = date('Y-m-01');
     $month_end = date('Y-m-t');
-    $daily = db_get('SELECT DATE(timestamp) as date, SUM(tokens_used) as tokens, SUM(cost) as cost FROM token_usage_log WHERE user_id = ' . $user_id . ' AND timestamp >= "' . $month_start . '" AND timestamp <= "' . $month_end . ' 23:59:59" GROUP BY DATE(timestamp) ORDER BY date ASC', false);
+    $daily = db_get('SELECT DATE(timestamp) as date, SUM(tokens_used) as tokens, SUM(cost) as cost FROM token_usage_log WHERE user_id = ' . $user_id . ' AND operation_type NOT IN ("admin_add", "admin_deduct", "text-embedding-3-small", "ada") AND timestamp >= "' . $month_start . '" AND timestamp <= "' . $month_end . ' 23:59:59" GROUP BY DATE(timestamp) ORDER BY date ASC', false);
     
     return [
         'total_tokens' => intval(sb_isset($totals, 'total_tokens', 0)),
