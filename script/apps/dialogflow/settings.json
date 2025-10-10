@@ -21,6 +21,16 @@
         "title": "API key"
       },
       {
+        "type": "checkbox",
+        "id": "open-ai-use-external-endpoint",
+        "title": "Use external AI endpoint"
+      },
+      {
+        "type": "text",
+        "id": "open-ai-external-endpoint-url",
+        "title": "External endpoint URL"
+      },
+      {
         "type": "select",
         "id": "open-ai-mode",
         "title": "Chatbot mode",
@@ -36,19 +46,13 @@
         "id": "open-ai-model",
         "title": "Model",
         "value": [
-          [ "", "Default" ],
-          [ "gpt-4.1-nano", "gpt-4.1-nano" ],
-          [ "gpt-4.1-mini", "gpt-4.1-mini" ],
-          [ "gpt-4.1", "gpt-4.1" ],
-          [ "o4-mini", "o4-mini" ],
-          [ "o3-mini", "o3-mini" ],
-          [ "o1", "o1" ],
-          [ "gpt-4o-mini", "gpt-4o-mini" ],
-          [ "gpt-4o", "gpt-4o" ],
+          [ "gpt-4o-mini", "gpt-4o-mini (Recommended - Fast & Cheap)" ],
+          [ "gpt-4o", "gpt-4o (Most Capable)" ],
           [ "gpt-4-turbo", "gpt-4-turbo" ],
           [ "gpt-4", "gpt-4" ],
-          [ "gpt-3.5-turbo", "gpt-3.5-turbo" ],
-          [ "gpt-3.5-turbo-instruct", "gpt-3.5-turbo-instruct" ]
+          [ "gpt-3.5-turbo", "gpt-3.5-turbo (Legacy)" ],
+          [ "o1", "o1 (Reasoning Model)" ],
+          [ "o1-mini", "o1-mini (Reasoning Model)" ]
         ]
       },
       {

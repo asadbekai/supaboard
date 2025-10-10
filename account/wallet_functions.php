@@ -227,4 +227,33 @@ function wallet_get_transactions($user_id, $date_from = false, $date_to = false,
     ];
 }
 
+/**
+ * Get embeddings usage (hidden from normal stats but still tracked)
+ * @param int $user_id - User ID
+ * @param string $date_from - Start date (optional)
+ * @param string $date_to - End date (optional)
+ * @return array - Embeddings usage stats
+ */
+function wallet_get_embeddings_usage($user_id, $date_from = false, $date_to = false) {
+    $user_id = db_escape($user_id, true);
+    
+    $where = 'WHERE user_id = ' . $user_id . ' AND operation_type IN ("text-embedding-3-small", "ada")';
+    
+    if ($date_from) {
+        $where .= ' AND timestamp >= "' . db_escape($date_from) . '"';
+    }
+    if ($date_to) {
+        $where .= ' AND timestamp <= "' . db_escape($date_to) . '"';
+    }
+    
+    $totals = db_get('SELECT SUM(tokens_used) as total_tokens, COUNT(*) as operations FROM token_usage_log ' . $where);
+    
+    return [
+        'user_id' => intval($user_id),
+        'total_embeddings_tokens' => intval(sb_isset($totals, 'total_tokens', 0)),
+        'total_operations' => intval(sb_isset($totals, 'operations', 0)),
+        'formatted_tokens' => membership_format_token_number(sb_isset($totals, 'total_tokens', 0))
+    ];
+}
+
 ?>

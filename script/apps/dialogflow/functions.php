@@ -1200,6 +1200,10 @@ function sb_ai_is_manual_sync($source) {
         case 'google':
             return !sb_is_cloud() || !defined('GOOGLE_CLIENT_ID') || sb_get_multi_setting('google', 'google-sync-mode', 'manual') == 'manual'; // Deprecated: remove default , 'manual'
         case 'open-ai':
+            // If using external middleware endpoint, treat as auto sync (middleware handles keys)
+            if (sb_get_multi_setting('open-ai', 'open-ai-use-external-endpoint') && sb_get_multi_setting('open-ai', 'open-ai-external-endpoint-url')) {
+                return false; // Not manual sync - middleware handles it
+            }
             return (!sb_is_cloud() || !defined('OPEN_AI_KEY') || sb_get_multi_setting('open-ai', 'open-ai-sync-mode', 'manual') == 'manual') && sb_defined('OPEN_AI_KEY', -1) != trim(sb_get_multi_setting('open-ai', 'open-ai-key')); // Deprecated: remove default , 'manual'
         case 'machinery-assistant':
             return sb_get_multi_setting('machinery-assistant', 'machinery-assistant-sync-mode', 'manual') == 'manual';
@@ -1374,18 +1378,48 @@ function sb_generate_sitemap($url) {
 
 function sb_open_ai_curl($url_part, $post_fields = [], $type = 'POST', $conversation_id = false) {
     if (sb_cloud_membership_has_credits('open-ai')) {
-        $open_ai_key = sb_open_ai_key();
-        $response = sb_curl('https://api.openai.com/v1/' . $url_part, json_encode($post_fields, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE), ['Content-Type: application/json', 'Authorization: Bearer ' . $open_ai_key], $type, 30);
+        // Check if external AI endpoint (middleware) is enabled
+        $use_external_endpoint = sb_get_multi_setting('open-ai', 'open-ai-use-external-endpoint');
+        $external_endpoint_url = sb_get_multi_setting('open-ai', 'open-ai-external-endpoint-url');
+        
+        if ($use_external_endpoint && $external_endpoint_url) {
+            // Use external middleware endpoint
+            global $SB_LOGIN;
+            $admin_token = sb_isset($SB_LOGIN, 'token', '');
+            
+            // Send request to middleware
+            $middleware_request = [
+                'url_part' => $url_part,
+                'post_fields' => $post_fields,
+                'type' => $type,
+                'conversation_id' => $conversation_id,
+                'token' => $admin_token
+            ];
+            
+            $response = sb_curl($external_endpoint_url . '/api/proxy', json_encode($middleware_request, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE), ['Content-Type: application/json'], 'POST', 30);
+            
+            // Handle middleware response format
+            if (isset($response['success']) && $response['success']) {
+                $response = $response['response'];
+            } else if (isset($response['error'])) {
+                return sb_error('external-endpoint-error', 'sb_open_ai_curl', $response);
+            }
+        } else {
+            // Direct call to OpenAI (original behavior)
+            $open_ai_key = sb_open_ai_key();
+            $response = sb_curl('https://api.openai.com/v1/' . $url_part, json_encode($post_fields, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE), ['Content-Type: application/json', 'Authorization: Bearer ' . $open_ai_key], $type, 30);
+        }
+        
         if (sb_is_debug() && isset($response['error'])) {
             return sb_error('open-ai-error', 'sb_open_ai_curl', $response['error']);
         }
-        if (sb_is_cloud() && sb_defined('OPEN_AI_KEY') == $open_ai_key) {
+        // Deduct tokens if we're in cloud mode and have usage data
+        if (sb_is_cloud()) {
             $tokens = sb_isset(sb_isset($response, 'usage'), 'total_tokens');
-            $model = sb_isset($post_fields, 'model', 'gpt-4.1-mini');
-            if (!$tokens) {
-                return sb_error('no-usage', 'sb_open_ai_curl');
+            if ($tokens && $tokens > 0) {
+                $model = sb_isset($post_fields, 'model', 'gpt-4o-mini');
+                sb_cloud_membership_use_credits($model, 'open-ai', $tokens, $conversation_id);
             }
-            sb_cloud_membership_use_credits($model, 'open-ai', $tokens, $conversation_id);
         }
         return $response;
     }
@@ -1447,7 +1481,7 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
     $is_embedding_response = false;
     $is_human_takeover = false;
     $is_multilingual_via_translation = sb_get_setting('dialogflow-multilingual-translation') || sb_get_multi_setting('google', 'google-multilingual-translation'); // Depreacted: sb_get_setting('dialogflow-multilingual-translation')
-    $model = $model ? $model : sb_isset($settings, 'open-ai-custom-model', sb_isset($settings, 'open-ai-model', 'gpt-4.1-mini'));
+    $model = $model ? $model : sb_isset($settings, 'open-ai-custom-model', sb_isset($settings, 'open-ai-model', 'gpt-4o-mini'));
     $chat_model = $model != 'gpt-3.5-turbo-instruct';
     $url_part = $chat_model ? 'chat/completions' : 'completions';
     $query = ['model' => $model, 'temperature' => floatval(sb_isset($settings, 'open-ai-temperature', 1)), 'presence_penalty' => floatval(sb_isset($settings, 'open-ai-presence-penalty', 0)), 'frequency_penalty' => floatval(sb_isset($settings, 'open-ai-frequency-penalty', 0)), 'top_p' => 1, 'tools' => []];
@@ -1638,7 +1672,10 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
                     $query_['messages'] = [['role' => 'user', 'content' => $message]];
                     $query_['response_format'] = ['type' => 'json_schema', 'json_schema' => ['name' => $entity, 'schema' => ['type' => 'object', 'properties' => $properties, 'required' => [$entity], 'additionalProperties' => false], 'strict' => true]];
                     $response_json = sb_open_ai_curl($url_part, $query_, 'POST', $conversation_id);
-                    if ($response_json && !empty($response_json['choices'])) {
+                    if (sb_is_error($response_json)) {
+                        return $response_json;
+                    }
+                    if ($response_json && is_array($response_json) && !empty($response_json['choices'])) {
                         $response_json = sb_isset(json_decode(sb_isset($response_json['choices'][0]['message'], 'content', '[]'), true), $entity);
                         if ($response_json) {
                             if ($entity == 'language') {
@@ -1847,9 +1884,12 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
                     $query['messages'][0]['content'] = '';
                     $query['tools'] = [];
                     $response = sb_open_ai_curl($url_part, $query, 'POST', $conversation_id);
+                    if (sb_is_error($response)) {
+                        return $response;
+                    }
                     $query['messages'][0]['content'] = $query_messages[0]['content'];
                     $query['tools'] = $tools;
-                    $continue = empty($response['choices']) || empty($response['choices'][0]['message']);
+                    $continue = !is_array($response) || empty($response['choices']) || empty($response['choices'][0]['message']);
                 }
                 if ($continue && empty($SB_OPEN_AI_RECURSION_CHECK_2) && (sb_isset($query_messages[0], 'role') == 'developer' || $is_function_calling_only) && (count($query['tools']) > 1 || $query['tools'][0]['function']['name'] != 'sb-human-takeover')) {
                     $SB_OPEN_AI_RECURSION_CHECK_2 = true;
@@ -1863,7 +1903,10 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
                         array_shift($query['tools']);
                     }
                     $response = sb_open_ai_curl($url_part, $query, 'POST', $conversation_id);
-                    $continue = empty($response['choices']);
+                    if (sb_is_error($response)) {
+                        return $response;
+                    }
+                    $continue = !is_array($response) || empty($response['choices']);
                     if (!$continue && empty($response['choices'][0]['message']['tool_calls'])) {
                         $open_ai_response = $response['choices'][0]['message'];
                         $continue = empty($open_ai_response['tool_calls']);
@@ -1890,12 +1933,18 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
                 $response = sb_open_ai_curl($url_part, $query, 'POST', $conversation_id);
             }
         }
+        
+        // Check for errors from API call
+        if (sb_is_error($response)) {
+            return $response;
+        }
+        
         if ($SB_OPEN_AI_PLAYGROUND !== null) {
             $SB_OPEN_AI_PLAYGROUND['usage'] = sb_isset($response, 'usage');
             $SB_OPEN_AI_PLAYGROUND['query'] = $query;
             $SB_OPEN_AI_PLAYGROUND['embeddings'] = sb_isset($GLOBALS, 'SB_OPEN_AI_PLAYGROUND_E');
         }
-        if ($response && !empty($response['choices'])) {
+        if ($response && is_array($response) && !empty($response['choices'])) {
             if (isset($query['n'])) {
                 return $response['choices'];
             }
@@ -2748,8 +2797,15 @@ function sb_open_ai_embeddings_generate($paragraphs_or_string, $save_source = fa
             array_push($paragraphs_languages, is_string($paragraphs[$i]) ? '' : (is_string($paragraphs[$i][1]) ? $paragraphs[$i][1] : ''));
         }
         $response = sb_open_ai_curl('embeddings', ['model' => 'text-embedding-3-small', 'input' => $paragraphs_texts]);
+        
+        // Check for errors
+        if (sb_is_error($response)) {
+            array_push($errors, $response);
+            break;
+        }
+        
         $data = sb_isset($response, 'data');
-        if ($data) {
+        if ($data && is_array($data)) {
             for ($i = 0; $i < count($data); $i++) {
                 $data[$i]['text'] = trim($paragraphs_texts[$i]);
                 $data[$i]['language'] = $paragraphs_languages[$i];
@@ -3175,8 +3231,14 @@ function sb_open_ai_embeddings_update_single($embedding_id, $index, $text) {
             }
         }
         $response = sb_open_ai_curl('embeddings', ['model' => 'text-embedding-3-small', 'input' => [$text]]);
+        
+        // Check for errors
+        if (sb_is_error($response)) {
+            return false;
+        }
+        
         $data = sb_isset($response, 'data');
-        if (!empty($data)) {
+        if (!empty($data) && is_array($data)) {
             $embedding[$index]['text'] = $text;
             $embedding[$index]['embedding'] = $data[0]['embedding'];
             if ($answer) {
@@ -3278,8 +3340,12 @@ function sb_open_ai_source_file_to_paragraphs($url) {
 }
 
 function sb_open_ai_get_gpt_model() {
-    $model = sb_get_multi_setting('open-ai', 'open-ai-model', 'gpt-4.1-mini');
-    return $model == 'gpt-3.5-turbo-instruct' ? 'gpt-3.5-turbo' : $model;
+    $model = sb_get_multi_setting('open-ai', 'open-ai-model', 'gpt-4o-mini');
+    // Convert legacy/invalid models to valid ones
+    if ($model == 'gpt-3.5-turbo-instruct' || $model == 'gpt-4.1-mini' || $model == 'gpt-4.1-nano' || $model == 'gpt-4.1') {
+        $model = 'gpt-4o-mini';
+    }
+    return $model;
 }
 
 function sb_open_ai_audio_to_text($path_or_url, $audio_language = false, $user_id = false, $message_id = false, $conversation_id = false) {
@@ -3327,6 +3393,10 @@ function sb_open_ai_audio_to_text($path_or_url, $audio_language = false, $user_i
 }
 
 function sb_open_ai_key() {
+    // If using external middleware endpoint, return dummy key (middleware handles authentication)
+    if (sb_get_multi_setting('open-ai', 'open-ai-use-external-endpoint') && sb_get_multi_setting('open-ai', 'open-ai-external-endpoint-url')) {
+        return 'middleware-handled';
+    }
     return sb_ai_is_manual_sync('open-ai') ? trim(sb_get_multi_setting('open-ai', 'open-ai-key')) : OPEN_AI_KEY;
 }
 
