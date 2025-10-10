@@ -32,7 +32,7 @@ if ($response && isset($response['event']) && $response['event'] == 'payment.suc
                     } else {
                         $error = 'Membership not found:';
                     }
-                } else if (isset($metadata['credits'])) {
+                } else if (isset($metadata['credits']) || isset($metadata['tokens'])) {
                     membership_set_purchased_credits($amount['value'], $amount['currency'], $cloud_user_id, $response['id']);
                 } else if (isset($metadata['white_label'])) {
                     if ($amount['value'] == super_get_white_label() && strtolower($amount['currency']) == strtolower(YOOMONEY_CURRENCY)) {

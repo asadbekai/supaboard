@@ -5,7 +5,7 @@
  * STRIPE.PHP
  * ==========================================================
  *
- * Process Stripe payments. © 2017-2025 board.support. All rights reserved.
+ * Process Stripe payments. ï¿½ 2017-2025 board.support. All rights reserved.
  *
  */
 
@@ -30,14 +30,14 @@ if ($response && isset($response['id']) && empty($response['error'])) {
                         membership_save_white_label($membership_data[1]);
                         cloud_add_to_payment_history($membership_data[1], sb_get_stripe_amount($data), 'white-label', $data['id']);
                         membership_add_reseller_sale(false, 'white-label', $data['amount_paid']);
-                    } else if (defined('STRIPE_CURRENCY') && $membership_data[0] == 'credits') {
+                    } else if (defined('STRIPE_CURRENCY') && ($membership_data[0] == 'tokens' || $membership_data[0] == 'credits')) {
                         $setup_intent = sb_isset($data, 'setup_intent');
                         if ($setup_intent) {
                             $payment_method = sb_isset(stripe_curl('setup_intents/' . $setup_intent, 'GET'), 'payment_method');
                             $cloud_user_id = sb_db_escape($membership_data[1], true);
                             db_query('DELETE FROM users_data WHERE user_id = ' . $cloud_user_id . ' AND slug = "stripe_payment_method"');
                             super_insert_user_data('(' . $cloud_user_id . ', "stripe_payment_method", "' . sb_db_escape($payment_method) . '")');
-                            $response = stripe_curl('payment_intents?confirm=true&setup_future_usage=off_session&return_url=' . CLOUD_URL . '/account%2F%23credits%3Ftab%3Dmembership&amount=' . $membership_data[2] . '&currency=' . STRIPE_CURRENCY . '&payment_method=' . $payment_method . ($data_customer ? '&customer=' . $data_customer : '') . '&metadata[sb_credits]=true&description=' . urlencode(SB_CLOUD_BRAND_NAME . ' Credits'));
+                            $response = stripe_curl('payment_intents?confirm=true&setup_future_usage=off_session&return_url=' . CLOUD_URL . '/account%2F%23tokens%3Ftab%3Dmembership&amount=' . $membership_data[2] . '&currency=' . STRIPE_CURRENCY . '&payment_method=' . $payment_method . ($data_customer ? '&customer=' . $data_customer : '') . '&metadata[sb_tokens]=true&description=' . urlencode(SB_CLOUD_BRAND_NAME . ' Tokens'));
                             if (sb_isset($response, 'status') != 'succeeded') {
                                 sb_cloud_debug($response);
                             }
@@ -98,12 +98,13 @@ if ($response && isset($response['id']) && empty($response['error'])) {
             $error = sb_isset($response, 'error');
             if (!$error) {
                 if ($response['status'] == 'succeeded') {
-                    $is_credits = !empty(sb_isset($response, 'metadata', [])['sb_credits']);
-                    if (!$is_credits) {
+                    // Check for token purchase (backward compatible with 'credits' metadata)
+                    $is_token_purchase = !empty(sb_isset($response, 'metadata', [])['sb_tokens']) || !empty(sb_isset($response, 'metadata', [])['sb_credits']);
+                    if (!$is_token_purchase) {
                         $charges = sb_isset($response, 'charges', [])['data'];
-                        $is_credits = $charges && count($charges) && !empty(sb_isset($charges[0], 'metadata', [])['sb_credits']);
+                        $is_token_purchase = $charges && count($charges) && (!empty(sb_isset($charges[0], 'metadata', [])['sb_tokens']) || !empty(sb_isset($charges[0], 'metadata', [])['sb_credits']));
                     }
-                    if ($is_credits) {
+                    if ($is_token_purchase) {
                         $amount = $response['amount'] / currency_get_divider($response['currency']);
                         if ($amount) {
                             $user_id = sb_isset(db_get('SELECT id FROM users WHERE customer_id = "' . db_escape($response['customer']) . '"'), 'id');

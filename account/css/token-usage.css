@@ -62,6 +62,7 @@
 
 /* Token Display Enhancements */
 
+.maso-box-tokens,
 .maso-box-credits {
     display: grid;
     grid-template-columns: 1fr 1fr;

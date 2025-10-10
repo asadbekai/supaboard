@@ -95,9 +95,10 @@
             let profile_keys = box_account.find('#tab-profile .sb-input:not(#password)').map(function () { return $(this).attr('id') }).get();
             let menu = box_account.find('.plans-box-menu');
 
-            if (URL.includes('#credits')) {
+            if (URL.includes('#tokens') || URL.includes('#credits')) {
                 setTimeout(() => {
-                    box_account.find('#credits')[0].scrollIntoView();
+                    let target = box_account.find('#tokens')[0] || box_account.find('#credits')[0];
+                    if (target) target.scrollIntoView();
                 }, 500);
             }
 
@@ -397,7 +398,7 @@
                 });
             });
 
-            box_account.on('change', '#add-credits select', function (e) {
+            box_account.on('change', '#add-tokens select, #add-credits select', function (e) {
                 let value = $(this).val();
                 e.preventDefault();
                 if (!value || loading($(this).parent())) {
@@ -425,7 +426,7 @@
                 });
             });
 
-            box_account.on('click', '#credits-recharge input', function (e) {
+            box_account.on('click', '#tokens-recharge input, #credits-recharge input', function (e) {
                 ajax('set-auto-recharge-credits', { enabled: $(this).is(':checked') }, (response) => {
                     banner_success('Settings saved.');
                 });
@@ -700,7 +701,7 @@
             $(box_super).on('click', '.table-customers td', function (e) {
                 box_loading.sbActive(true);
                 ajax('super-get-customer', { 'customer_id': $(this).parent().attr('data-customer-id') }, (response) => {
-                    let fields_editable = ['first_name', 'last_name', 'email', 'phone', 'password', 'credits'];
+                    let fields_editable = ['first_name', 'last_name', 'email', 'phone', 'password', 'token_balance'];
                     let fields_readonly = ['id', 'lifetime_value', 'token', 'creation_time', 'customer_id', 'database', 'count_users', 'count_agents', 'membership_expiration'];
                     let code = '';
                     for (var i = 0; i < fields_editable.length; i++) {

@@ -14,7 +14,7 @@ if (!function_exists('sup' . 'er_adm' . 'in_con' . 'fig')) {
 if (isset($_GET['login_email'])) {
     $account = false;
 }
-if (sb_isset($_GET, 'payment_type') == 'credits' && PAYMENT_PROVIDER == 'stripe') {
+if ((sb_isset($_GET, 'payment_type') == 'tokens' || sb_isset($_GET, 'payment_type') == 'credits') && PAYMENT_PROVIDER == 'stripe') {
     $required_action = super_get_user_data('stripe_next_action', $account['user_id']);
     if ($required_action) {
         $required_action = explode('|', $required_action);
@@ -336,11 +336,10 @@ function box_credits($auto_recharge = true) {
     }
     $user_id = db_escape(account()['user_id'], true);
     
-    // NEW TOKEN WALLET SYSTEM: Get actual token balance (not USD)
-    $user_data = db_get('SELECT token_balance, credits FROM users WHERE id = ' . $user_id);
+    // PURE TOKEN SYSTEM: Get actual token balance
+    $user_data = db_get('SELECT token_balance FROM users WHERE id = ' . $user_id);
     $token_balance = intval(sb_isset($user_data, 'token_balance', 0));
     $token_balance_formatted = membership_format_token_number($token_balance);
-    $credits_usd = floatval(sb_isset($user_data, 'credits', 0)); // Legacy USD balance (kept for backward compatibility)
     
     $checked = super_get_user_data('auto_recharge', $user_id) ? ' checked' : '';
     
@@ -354,8 +353,8 @@ function box_credits($auto_recharge = true) {
         $total_ai_tokens = '0';
     }
     
-    // NEW TOKEN WALLET SYSTEM: Clean token display
-    echo '<h2 id="credits" class="addons-title">' . sb_('Tokens') . '</h2><p>' . sb_('Your token balance is managed by your administrator. View detailed usage in the Token Usage tab.') . '</p><div class="box-maso maso-box-credits"><div class="box-black"><h2>' . sb_('Available Balance') . '</h2><div class="token-balance-large">' . $token_balance_formatted . '</div><span class="token-label">tokens</span></div><div class="box-black"><h2>' . sb_('Used This Month') . '</h2><div class="token-balance-large">' . $total_ai_tokens . '</div><span class="token-label">tokens</span></div></div>';
+    // PURE TOKEN SYSTEM: Clean token display
+    echo '<h2 id="tokens" class="addons-title">' . sb_('Tokens') . '</h2><p>' . sb_('Your token balance is managed by your administrator. View detailed usage in the Token Usage tab.') . '</p><div class="box-maso maso-box-tokens"><div class="box-black"><h2>' . sb_('Available Balance') . '</h2><div class="token-balance-large">' . $token_balance_formatted . '</div><span class="token-label">tokens</span></div><div class="box-black"><h2>' . sb_('Used This Month') . '</h2><div class="token-balance-large">' . $total_ai_tokens . '</div><span class="token-label">tokens</span></div></div>';
 }
 
 function box_addons() {

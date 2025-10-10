@@ -27,7 +27,7 @@
         creditsAlert: function (element, e) {
             let id = $(element).closest('[id]').attr('id');
             if (SB_ADMIN_SETTINGS.credits <= 0 && (((id.includes('google') || id.includes('dialogflow')) && id != 'open-ai-spelling-correction-dialogflow' && admin.find('#google-sync-mode select').val() == 'auto') || (id.includes('open-ai') && admin.find('#open-ai-sync-mode select').val() == 'auto'))) {
-                SBAdmin.genericPanel('credits-panel', 'Credits required', '<p>' + sb_('To use the {R} feature in automatic sync mode, credits are required. If you don\'t want to buy credits, switch to manual sync mode and use your own API key.').replace('{R}', '<b>' + $(element).prev().html() + '</b>') + '</p>', [['Buy credits', 'plus']]);
+                SBAdmin.genericPanel('tokens-panel', 'Tokens required', '<p>' + sb_('To use the {R} feature in automatic sync mode, tokens are required. Contact your administrator to add more tokens, or switch to manual sync mode and use your own API key.').replace('{R}', '<b>' + $(element).prev().html() + '</b>') + '</p>', [['Contact Admin', 'user']]);
                 SBAdmin.settings.input.reset(element);
                 e.preventDefault();
                 return true;
@@ -37,7 +37,7 @@
 
         creditsAlertQuota: function () {
             let docs = admin.find('.sb-docs').attr('href');
-            SBAdmin.infoBottom(sb_('You have used all of your credits. Add more credits {R}.').replace('{R}', '<a href="account?tab=membership#credits">' + sb_('here') + '</a>') + (docs ? '<a href="' + docs + '#cloud-credits" target="_blank" class="sb-icon-link"><i class="sb-icon-help"></i></a>' : ''), 'error');
+            SBAdmin.infoBottom(sb_('You have used all of your tokens. Add more tokens {R}.').replace('{R}', '<a href="account?tab=membership#tokens">' + sb_('here') + '</a>') + (docs ? '<a href="' + docs + '#cloud-tokens" target="_blank" class="sb-icon-link"><i class="sb-icon-help"></i></a>' : ''), 'error');
         },
 
         shopify: {
@@ -413,8 +413,9 @@
         });
 
         // Miscellaneous
-        $(admin).on('click', '.sb-admin-nav-right [data-value="account"], #sb-buy-credits', function () {
-            document.location = CLOUD_URL + '/account?tab=membership' + ($(this).attr('id') == 'sb-buy-credits' ? '#credits' : '');
+        $(admin).on('click', '.sb-admin-nav-right [data-value="account"], #sb-buy-credits, #sb-buy-tokens', function () {
+            let id = $(this).attr('id');
+            document.location = CLOUD_URL + '/account?tab=membership' + ((id == 'sb-buy-credits' || id == 'sb-buy-tokens') ? '#tokens' : '');
         });
 
         $(admin).on('click', '.sb-btn-app-disable', function () {

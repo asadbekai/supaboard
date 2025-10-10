@@ -158,8 +158,8 @@ $brand_name = $super_branding ? SB_CLOUD_BRAND_NAME : 'Support Board';
                     </div>
                     <div data-type="textarea" class="sb-setting sb-type-textarea">
                         <div class="sb-setting-content">
-                            <h2>No credits</h2>
-                            <p>Email sent when the user's credits has finished.</p>
+                            <h2>No tokens</h2>
+                            <p>Email sent when the user's token balance has run out.</p>
                         </div>
                         <div class="input">
                             <input id="email_subject_no_credits" placeholder="Subject..." type="text" />

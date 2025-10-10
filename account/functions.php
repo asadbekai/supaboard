@@ -141,8 +141,8 @@ function account_registration($details) {
     $membership = defined('SB_CLOUD_API') ? sb_isset($details, 'membership', '0') : '0';
     $membership_expiration = '';
     $extra = '';
-    $credits = 0.05;
-    $response = db_query('INSERT INTO users (first_name, last_name, email, phone, password, membership, membership_expiration, token, last_activity, creation_time, email_confirmed, phone_confirmed, customer_id, extra, credits) VALUES ("' . db_escape($details['first_name']) . '", "' . db_escape($details['last_name']) . '", "' . db_escape($details['email']) . '", NULL, "' . db_escape(password_hash($details['password'], PASSWORD_DEFAULT)) . '", "' . $membership . '", "' . $membership_expiration . '", "' . $token . '", "' . $now . '", "' . $now . '", ' . sb_isset($details, 'email_confirmed', '0') . ', ' . sb_isset($details, 'phone_confirmed', '0') . ', "", "' . $extra . '", ' . $credits . ')', true);
+    $initial_tokens = defined('CLOUD_INITIAL_TOKEN_BALANCE') ? CLOUD_INITIAL_TOKEN_BALANCE : 0;
+    $response = db_query('INSERT INTO users (first_name, last_name, email, phone, password, membership, membership_expiration, token, last_activity, creation_time, email_confirmed, phone_confirmed, customer_id, extra, token_balance) VALUES ("' . db_escape($details['first_name']) . '", "' . db_escape($details['last_name']) . '", "' . db_escape($details['email']) . '", NULL, "' . db_escape(password_hash($details['password'], PASSWORD_DEFAULT)) . '", "' . $membership . '", "' . $membership_expiration . '", "' . $token . '", "' . $now . '", "' . $now . '", ' . sb_isset($details, 'email_confirmed', '0') . ', ' . sb_isset($details, 'phone_confirmed', '0') . ', "", "' . $extra . '", ' . $initial_tokens . ')', true);
     if (is_int($response)) {
         $user_slug = 'sb_' . rand(1, 99999999);
         $db_password = 'sb' . bin2hex(openssl_random_pseudo_bytes(20));
@@ -293,10 +293,10 @@ function account_save($details) {
     $email = $account['email'];
     $query = '';
     $query_sb = '';
-    $main_ids = ['first_name', 'last_name', 'email', 'password', 'password_2', 'phone', 'credits', 'membership', 'membership_expiration'];
+    $main_ids = ['first_name', 'last_name', 'email', 'password', 'password_2', 'phone', 'token_balance', 'membership', 'membership_expiration'];
     $query_users_data = '';
     if (!super_admin()) {
-        unset($details['credits']);
+        unset($details['token_balance']);
         unset($details['membership']);
         unset($details['membership_expiration']);
     }
@@ -466,7 +466,7 @@ function membership_get_active($cache = true) {
     }
     $memberships = memberships();
     $membership = $memberships[0];
-    $membership_active = db_get('SELECT membership, membership_expiration, credits FROM users WHERE id = ' . $cloud_user_id);
+    $membership_active = db_get('SELECT membership, membership_expiration, token_balance FROM users WHERE id = ' . $cloud_user_id);
     $membership_id = sb_isset($membership_active, 'membership', 0);
     for ($i = 0; $i < count($memberships); $i++) {
         if ($memberships[$i]['id'] == $membership_id) {
@@ -474,7 +474,7 @@ function membership_get_active($cache = true) {
             break;
         }
     }
-    $membership['credits'] = floatval(sb_isset($membership_active, 'credits', 0));
+    $membership['token_balance'] = intval(sb_isset($membership_active, 'token_balance', 0));
     $membership['expiration'] = sb_isset($membership_active, 'membership_expiration');
     $membership_type = sb_defined('SB_CLOUD_MEMBERSHIP_TYPE', 'messages');
     if ($membership_type == 'messages' || $membership_type == 'messages-agents') {
@@ -704,10 +704,16 @@ function membership_purchase_white_label($external_integration = false) {
 }
 
 function membership_purchase_credits($amount, $external_integration = false) {
+    // PURE TOKEN SYSTEM: Keep function name for backward compatibility but add tokens
     if ($external_integration == 'shopify') {
-        return shopify_one_time_purchase('Add credits - ' . $amount . ' USD', $amount, CLOUD_URL . '/account/?tab=membership&reload=true#credits');
+        return shopify_one_time_purchase('Add tokens - ' . $amount . ' USD', $amount, CLOUD_URL . '/account/?tab=membership&reload=true#tokens');
     }
-    return membership_custom_payment($amount, 'credits');
+    return membership_custom_payment($amount, 'tokens');
+}
+
+// Alias for clarity
+function membership_purchase_tokens($amount, $external_integration = false) {
+    return membership_purchase_credits($amount, $external_integration);
 }
 
 function membership_custom_payment($amount, $metadata_id) {
@@ -888,11 +894,24 @@ function membership_auto_recharge() {
 }
 
 function membership_set_purchased_credits($amount, $currency_code, $user_id, $payment_history_id = false, $extra = '') {
-    $credits = intval($amount * (strtolower($currency_code) == 'usd' ? 1 : (1 / sb_usd_rates($currency_code))));
-    db_query('UPDATE users SET credits = credits + ' . db_escape($credits, true) . ' WHERE id = ' . $user_id);
+    // PURE TOKEN SYSTEM: Convert USD amount to tokens based on GPT-4o pricing
+    // Default: $0.00003 per token (can be customized via CLOUD_TOKEN_RATE constant)
+    $token_rate = defined('CLOUD_TOKEN_RATE') ? CLOUD_TOKEN_RATE : 0.00003;
+    $amount_usd = floatval($amount * (strtolower($currency_code) == 'usd' ? 1 : (1 / sb_usd_rates($currency_code))));
+    $tokens = intval($amount_usd / $token_rate);
+    
+    db_query('UPDATE users SET token_balance = token_balance + ' . db_escape($tokens, true) . ' WHERE id = ' . $user_id);
     super_delete_user_data($user_id, 'notifications_credits_count', true);
-    membership_add_reseller_sale(false, 'credits', $amount);
-    return $payment_history_id ? cloud_add_to_payment_history($user_id, $amount, 'credits', $payment_history_id, $extra) : true;
+    membership_add_reseller_sale(false, 'tokens', $amount);
+    return $payment_history_id ? cloud_add_to_payment_history($user_id, $amount, 'tokens', $payment_history_id, $extra) : true;
+}
+
+// Alias for backward compatibility
+function membership_add_tokens($tokens, $user_id, $payment_history_id = false, $extra = '') {
+    db_query('UPDATE users SET token_balance = token_balance + ' . db_escape($tokens, true) . ' WHERE id = ' . $user_id);
+    super_delete_user_data($user_id, 'notifications_credits_count', true);
+    membership_add_reseller_sale(false, 'tokens', $tokens);
+    return $payment_history_id ? cloud_add_to_payment_history($user_id, $tokens, 'tokens', $payment_history_id, $extra) : true;
 }
 
 function membership_currency() {
@@ -1359,11 +1378,14 @@ function super_save_customer($customer_id, $details, $extra_details = false) {
     } else {
         unset($details['membership_expiration']);
     }
-    $credits = sb_isset($details, 'credits');
-    if ($credits != $cloud_user['credits']) {
-        $new_credits = $credits - $cloud_user['credits'];
-        if ($new_credits > 0) {
-            membership_set_purchased_credits($new_credits, membership_currency(), $customer_id);
+    $token_balance = sb_isset($details, 'token_balance');
+    if ($token_balance && $token_balance != $cloud_user['token_balance']) {
+        $new_tokens = $token_balance - $cloud_user['token_balance'];
+        if ($new_tokens > 0) {
+            membership_add_tokens($new_tokens, $customer_id);
+        } else if ($new_tokens < 0) {
+            // Deduct tokens
+            db_query('UPDATE users SET token_balance = token_balance - ' . abs($new_tokens) . ' WHERE id = ' . $customer_id);
         }
     }
     if ((!empty($details['phone']) || !empty($details['email'])) && db_get('SELECT id FROM users WHERE id <> ' . $customer_id . ' AND (' . (empty($details['phone']) ? '' : 'phone = "' . $details['phone'] . '"') . (empty($details['phone']) ? '' : ' OR ') . (empty($details['email']) ? '' : 'email = "' . $details['email'] . '"') . ')')) {

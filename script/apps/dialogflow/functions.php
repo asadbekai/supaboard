@@ -3566,7 +3566,7 @@ function sb_open_ai_troubleshoot($debug = false) {
     }
     if (sb_is_error($response)) {
         if ($response->code() == 'no-credits') {
-            return str_replace('{R}', '<a href="' . (defined('SB_CLOUD_DOCS') ? SB_CLOUD_DOCS : '') . '#cloud-credits" target="_blank" class="sb-link-text">' . sb_('here') . '</a>', sb_('Credits are required to use some features in automatic sync mode. If you don\'t want to buy credits, switch to manual sync mode and use your own API key. For more details click {R}.'));
+            return str_replace('{R}', '<a href="' . (defined('SB_CLOUD_DOCS') ? SB_CLOUD_DOCS : '') . '#cloud-tokens" target="_blank" class="sb-link-text">' . sb_('here') . '</a>', sb_('Tokens are required to use some features in automatic sync mode. Contact your administrator to add more tokens, or switch to manual sync mode and use your own API key. For more details click {R}.'));
         }
         $response = $response->response() ? $response->response() : ($response->message() ? $response->message() : $response->code());
         return $response;

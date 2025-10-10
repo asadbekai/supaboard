@@ -5,7 +5,7 @@
  * RAZORPAY.PHP
  * ==========================================================
  *
- * Process Razorpay payments. © 2017-2025 board.support. All rights reserved.
+ * Process Razorpay payments. ï¿½ 2017-2025 board.support. All rights reserved.
  *
  */
 
@@ -41,11 +41,11 @@ if ($response && isset($response['event'])) {
                     $amount = $payment['amount'] / currency_get_divider($currency);
                     $customer_id = sb_isset($notes, 'customer_id');
                     if ($amount && $customer_id) {
-                        $is_credits = !empty($notes['credits']);
-                        if ($is_credits || !empty($notes['white_label'])) {
+                        $is_token_purchase = !empty($notes['credits']) || !empty($notes['tokens']);
+                        if ($is_token_purchase || !empty($notes['white_label'])) {
                             $user_id = sb_isset(db_get('SELECT id FROM users WHERE id = "' . db_escape($customer_id) . '"'), 'id');
                             if ($user_id) {
-                                if ($is_credits) {
+                                if ($is_token_purchase) {
                                     membership_set_purchased_credits($amount, $currency, $user_id, $payment['id']);
                                 } else {
                                     if ($amount == super_get_white_label() && strtolower($currency) == strtolower(RAZORPAY_CURRENCY)) {

@@ -51,11 +51,13 @@ CREATE TABLE IF NOT EXISTS `users` (
   `phone_confirmed` tinyint(1) NOT NULL,
   `customer_id` varchar(255) COLLATE utf8_unicode_ci NOT NULL,
   `extra` varchar(255) COLLATE utf8_unicode_ci DEFAULT NULL,
-  `credits` float NOT NULL,
+  `token_balance` BIGINT NOT NULL DEFAULT 0 COMMENT 'User token wallet balance (actual tokens, not USD)',
+  `credits` float NOT NULL DEFAULT 0 COMMENT 'DEPRECATED - Legacy USD credits field, kept for backward compatibility only. Use token_balance instead.',
   PRIMARY KEY (`id`),
   UNIQUE KEY `token` (`token`),
   UNIQUE KEY `email` (`email`),
-  UNIQUE KEY `phone` (`phone`)
+  UNIQUE KEY `phone` (`phone`),
+  KEY `idx_token_balance` (`token_balance`)
 ) ENGINE=InnoDB AUTO_INCREMENT=52 DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci;
 
 -- Cloud user data
@@ -103,7 +105,7 @@ CREATE TABLE IF NOT EXISTS `token_usage_log` (
   `operation_type` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
   `model` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `tokens_used` int(11) NOT NULL DEFAULT 0,
-  `cost` decimal(10,6) NOT NULL DEFAULT 0.000000,
+  `cost` decimal(10,6) NULL DEFAULT NULL COMMENT 'Cost in USD (deprecated - for backward compatibility only)',
   `timestamp` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `FK_token_usage_users` (`user_id`),

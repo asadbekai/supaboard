@@ -5,7 +5,7 @@
  * RAPYD.PHP
  * ==========================================================
  *
- * Process Rapyd payments. © 2017-2025 board.support. All rights reserved.
+ * Process Rapyd payments. ï¿½ 2017-2025 board.support. All rights reserved.
  *
  */
 
@@ -30,10 +30,10 @@ if ($response && isset($response['data'])) {
                     $payment_history_type = 'white-label';
                     membership_save_white_label($cloud_user_id);
                     membership_add_reseller_sale(false, 'white-label', $response['amount']);
-                } else if (isset($metadata['credits'])) {
-                    $payment_history_type = 'credits';
+                } else if (isset($metadata['credits']) || isset($metadata['tokens'])) {
+                    $payment_history_type = 'tokens';
                     membership_set_purchased_credits($response['amount'], RAPYD_CURRENCY, $cloud_user_id, $response['id']);
-                    membership_add_reseller_sale(false, 'credits', $response['amount']);
+                    membership_add_reseller_sale(false, 'tokens', $response['amount']);
                 }
             } else {
                 $error = 'Rapyd cloud user id not found:';
