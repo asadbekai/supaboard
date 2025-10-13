@@ -4791,8 +4791,8 @@ function sb_machinery_assistant_message($message, $conversation_id = false, $ext
     
     $response = sb_machinery_assistant_curl('legacy/', $post_data);
     
-    if (isset($response['reply']['prompt'])) {
-        $response_text = $response['reply']['prompt'];
+    if (isset($response['prompt'])) {
+        $response_text = $response['prompt'];
         
         // Save message to database if conversation exists and not in special modes
         if ($conversation_id && !sb_isset($extra, 'smart_reply') && !sb_isset($extra, 'rewrite')) {
