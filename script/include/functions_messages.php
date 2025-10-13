@@ -701,8 +701,8 @@ function sb_send_message($sender_id, $conversation_id, $message = '', $attachmen
                 if (strpos($attachments[$i][0], 'voice_message') !== false) {
                     error_log("🎙️ [VOICE TRANSCRIPTION] Voice message detected: " . $attachments[$i][1]);
                     
-                    // Transcribe voice message to text
-                    $transcription = sb_open_ai_audio_to_text($attachments[$i][1], false, $sender_id);
+                    // Transcribe voice message to text (pass conversation_id for proper token tracking)
+                    $transcription = sb_open_ai_audio_to_text($attachments[$i][1], false, $sender_id, false, $conversation_id);
                     if ($transcription && !sb_is_error($transcription)) {
                         $voice_transcription .= ' ' . $transcription;
                         error_log("🔤 [VOICE TRANSCRIPTION] Transcribed: '{$transcription}'");
@@ -1451,13 +1451,25 @@ function sb_messaging_platforms_functions($conversation_id, $message, $attachmen
         $bot_messages = false;
         $response = false;
         if (!$skip_chatbot && (!sb_get_setting('dialogflow-timetable') || !sb_office_hours())) {
+            error_log("🤖 [BOT TRIGGER DEBUG] Bot triggered with message: '{$message}'");
+            error_log("🤖 [BOT TRIGGER DEBUG] Attachments at bot trigger: " . json_encode($attachments));
+            error_log("🤖 [BOT TRIGGER DEBUG] Attachment count: " . count($attachments));
+            
             $voice_message = false;
             $messages = [];
-            for ($i = 0; $i < count($attachments); $i++) {
-                if (strpos($attachments[$i][0], 'voice_message')) {
-                    $voice_message = $attachments[$i][1];
-                    break;
+            // Note: Voice messages have already been transcribed and removed from $attachments at line 734
+            // Only check for voice_message if message is empty (legacy support for direct audio without text)
+            if (empty($message)) {
+                error_log("⚠️ [BOT TRIGGER DEBUG] Message is empty, checking for voice messages in attachments");
+                for ($i = 0; $i < count($attachments); $i++) {
+                    if (strpos($attachments[$i][0], 'voice_message')) {
+                        $voice_message = $attachments[$i][1];
+                        error_log("🎙️ [BOT TRIGGER DEBUG] Found voice message: {$voice_message}");
+                        break;
+                    }
                 }
+            } else {
+                error_log("✅ [BOT TRIGGER DEBUG] Message has text, skipping voice message check");
             }
             if ($dialogflow_active) {
                 $response = sb_dialogflow_message($conversation_id, $message, -1, [sb_get_user_language($user_id)], $attachments, '', false, false, false, $voice_message);

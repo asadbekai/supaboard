@@ -569,46 +569,21 @@ function sb_ajax_execute() {
             $message = $_POST['message'];
             $attachments = sb_post('attachments', []);
             error_log("🔧 [AJAX DEBUG] machinery-assistant-message called");
-            error_log("📝 [AJAX DEBUG] Original message: " . $message);
+            error_log("📝 [AJAX DEBUG] Message: " . $message);
             error_log("📎 [AJAX DEBUG] Attachments: " . json_encode($attachments));
             
-            // Transcribe voice messages if speech recognition is enabled
-            if (count($attachments) > 0 && sb_get_multi_setting('open-ai', 'open-ai-speech-recognition')) {
-                error_log("🎙️ [AJAX DEBUG] Speech recognition enabled, checking for voice messages");
-                $voice_transcription = '';
-                $non_voice_attachments = [];
-                
-                foreach ($attachments as $attachment) {
-                    if (strpos($attachment[0], 'voice_message') !== false) {
-                        error_log("🎙️ [VOICE TRANSCRIPTION] Voice message detected in AJAX: " . $attachment[1]);
-                        
-                        // Transcribe voice message to text
-                        $transcription = sb_open_ai_audio_to_text($attachment[1], false, sb_get_active_user_ID());
-                        if ($transcription && !sb_is_error($transcription)) {
-                            $voice_transcription .= ' ' . $transcription;
-                            error_log("✅ [VOICE TRANSCRIPTION] Transcribed successfully: '{$transcription}'");
-                        } else {
-                            error_log("❌ [VOICE TRANSCRIPTION] Failed to transcribe");
-                            error_log("❌ [VOICE TRANSCRIPTION] Error: " . json_encode($transcription));
-                            // Keep voice attachment if transcription fails
-                            $non_voice_attachments[] = $attachment;
-                        }
-                    } else {
-                        // Keep non-voice attachments
-                        $non_voice_attachments[] = $attachment;
-                    }
-                }
-                
-                // Add transcribed text to message
-                if ($voice_transcription) {
-                    $message = trim($message . ' ' . $voice_transcription);
-                    $attachments = $non_voice_attachments;
-                    error_log("💬 [VOICE TRANSCRIPTION] Final message with transcription: '{$message}'");
-                    error_log("📎 [VOICE TRANSCRIPTION] Remaining attachments: " . count($attachments));
+            // NOTE: Voice transcription is now handled in sb_send_message() before this endpoint is called
+            // The message text already contains the transcribed voice, so we just filter out voice attachments
+            $filtered_attachments = [];
+            foreach ($attachments as $attachment) {
+                if (strpos($attachment[0], 'voice_message') === false) {
+                    // Keep only non-voice attachments
+                    $filtered_attachments[] = $attachment;
                 }
             }
+            error_log("📎 [AJAX DEBUG] Filtered attachments (voice removed): " . json_encode($filtered_attachments));
             
-            return sb_json_response(sb_machinery_assistant_message($message, sb_post('conversation_id'), sb_post('extra'), $attachments));
+            return sb_json_response(sb_machinery_assistant_message($message, sb_post('conversation_id'), sb_post('extra'), $filtered_attachments));
         case 'remove-email-cron':
             return sb_json_response(sb_remove_email_cron($_POST['conversation_id']));
         case 'envato':

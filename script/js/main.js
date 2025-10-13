@@ -1,4 +1,5 @@
 ﻿
+
 /*
  * ==========================================================
  * MAIN SCRIPT
@@ -2333,7 +2334,9 @@
 
                     // Dialogflow
                     if (!admin && is_user && (!payload || (payload.id != 'sb-human-takeover' && SBF.null(payload['skip-dialogflow'])))) {
-                        SBApps.dialogflow.message(response.message || message, attachments);
+                        // Filter out voice messages since they've already been transcribed server-side
+                        let attachments_filtered = attachments.filter(att => !att[0].includes('voice_message'));
+                        SBApps.dialogflow.message(response.message || message, attachments_filtered);
                     }
 
                     // Slack and visitor to lead
@@ -5512,13 +5515,14 @@
                 if (message.length < 2 && !attachments.length) {
                     return;
                 }
-                if (!audio) {
-                    for (var i = 0; i < attachments.length; i++) {
-                        if (attachments[i][0].includes('voice_message')) {
-                            audio = attachments[i][1];
-                        }
-                    }
-                }
+                
+                // Filter out voice messages from attachments (they've already been transcribed server-side)
+                // Don't pass audio URL since voice has been transcribed already
+                // Remove voice messages from attachments array to prevent duplicate transcription
+                attachments = attachments.filter(att => !att[0].includes('voice_message'));
+                // Clear audio parameter if it was from a voice message (already transcribed)
+                audio = false;
+                
                 console.log("🔧 DEBUG: SBApps.dialogflow.message() - Checking active() condition");
                 console.log("🔧 DEBUG: SBApps.dialogflow.message() - CHAT_SETTINGS.dialogflow_active:", CHAT_SETTINGS.dialogflow_active);
                 console.log("🔧 DEBUG: SBApps.dialogflow.message() - CHAT_SETTINGS.open_ai_active:", CHAT_SETTINGS.open_ai_active);
@@ -5689,16 +5693,13 @@
                 this.machinery_timeout = false;
                 
                 setTimeout(() => {
-                    console.log("🔍 [JS DEBUG] About to send AJAX with combined attachments:", all_attachments);
-                    // Keep voice messages if speech recognition is enabled, otherwise filter them out
-                    var filteredAttachments = CHAT_SETTINGS.speech_recognition 
-                        ? all_attachments  // Keep ALL attachments including voice messages for transcription
-                        : all_attachments.filter(function(attachment) {
-                            return attachment[0].indexOf("voice_message") === -1;
-                          });
-                    console.log("🎙️ [JS DEBUG] Speech recognition enabled:", CHAT_SETTINGS.speech_recognition, "- Attachments to send:", filteredAttachments.length);
+                    // Voice messages have already been transcribed server-side in sb_send_message()
+                    // NEVER send voice attachments to AI endpoints
+                    var filteredAttachments = all_attachments.filter(function(attachment) {
+                        return attachment[0].indexOf("voice_message") === -1;
+                    });
                     console.log("📤 [JS DEBUG] Sending combined message to server:", combined_message);
-                    console.log("📎 [JS DEBUG] Sending attachments:", filteredAttachments);
+                    console.log("📎 [JS DEBUG] Filtered attachments (voice removed):", filteredAttachments.length, "of", all_attachments.length);
                     SBF.ajax({
                         function: 'machinery-assistant-message',
                         message: combined_message,

@@ -3349,28 +3349,192 @@ function sb_open_ai_get_gpt_model() {
 }
 
 function sb_open_ai_audio_to_text($path_or_url, $audio_language = false, $user_id = false, $message_id = false, $conversation_id = false) {
-    $is_delete = false;
+    error_log("🎙️ [VOICE TRANSCRIPTION DEBUG] Starting transcription for: {$path_or_url}");
+    
+    // Cache transcriptions to avoid duplicate processing
+    global $SB_VOICE_TRANSCRIPTION_CACHE;
+    if (!isset($SB_VOICE_TRANSCRIPTION_CACHE)) {
+        $SB_VOICE_TRANSCRIPTION_CACHE = [];
+    }
+    
+    $cache_key = basename($path_or_url);
+    if (isset($SB_VOICE_TRANSCRIPTION_CACHE[$cache_key])) {
+        error_log("💾 [VOICE TRANSCRIPTION DEBUG] Using cached transcription for: {$cache_key}");
+        return $SB_VOICE_TRANSCRIPTION_CACHE[$cache_key];
+    }
+    
     if (!sb_cloud_membership_has_credits('open-ai')) {
+        error_log("❌ [VOICE TRANSCRIPTION DEBUG] No OpenAI credits available");
         return sb_error('no-credits', 'sb_open_ai_audio_to_text');
     }
+    
     if (!$audio_language) {
         $audio_language = sb_get_user_language($user_id ? $user_id : sb_get_active_user_ID());
-    }
-    if (strpos($path_or_url, 'http') === 0) {
-        $path_file = sb_upload_path(false, true) . '/' . basename($path_or_url);
-        if (file_exists($path_file)) {
-            $path_or_url = $path_file;
-        } else {
-            $is_delete = true;
-            $path_or_url = sb_download_file($path_or_url, 'temp_open_ai_' . basename($path_or_url), false, [], 0, true);
-        }
     }
     if (!$audio_language) {
         $audio_language = sb_get_user_language();
     }
-    $response = sb_curl('https://api.openai.com/v1/audio/transcriptions', ['file' => new CURLFile($path_or_url), 'model' => 'whisper-1', 'language' => sb_isset(['br' => 'pt'], $audio_language, $audio_language)], ['Content-Type: multipart/form-data', 'Authorization: Bearer ' . sb_open_ai_key()], 'POST', 30);
+    $audio_language = sb_isset(['br' => 'pt'], $audio_language, $audio_language);
+    error_log("🎙️ [VOICE TRANSCRIPTION DEBUG] Audio language: {$audio_language}");
+    
+    // Check if using external middleware endpoint
+    $use_external_endpoint = sb_get_multi_setting('open-ai', 'open-ai-use-external-endpoint');
+    $external_endpoint_url = sb_get_multi_setting('open-ai', 'open-ai-external-endpoint-url');
+    
+    if ($use_external_endpoint && $external_endpoint_url) {
+        error_log("🌐 [VOICE TRANSCRIPTION DEBUG] Using middleware endpoint: {$external_endpoint_url}");
+        
+        // Use middleware for transcription - send the URL directly
+        global $SB_LOGIN;
+        $admin_token = sb_isset($SB_LOGIN, 'token', '');
+        
+        $middleware_request = [
+            'url_part' => 'audio/transcriptions',
+            'post_fields' => [
+                'audio_url' => $path_or_url,  // Send URL, not file
+                'model' => 'whisper-1',
+                'language' => $audio_language
+            ],
+            'type' => 'POST',
+            'conversation_id' => $conversation_id,
+            'token' => $admin_token
+        ];
+        
+        error_log("🚀 [VOICE TRANSCRIPTION DEBUG] Sending to middleware: " . json_encode($middleware_request));
+        $response = sb_curl($external_endpoint_url . '/api/proxy', json_encode($middleware_request, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE), ['Content-Type: application/json'], 'POST', 30);
+        
+        error_log("📨 [VOICE TRANSCRIPTION DEBUG] Middleware Response: " . json_encode($response));
+        
+        // Handle middleware response format
+        if (isset($response['success']) && $response['success']) {
+            $response = $response['response'];
+        } else if (isset($response['error'])) {
+            error_log("❌ [VOICE TRANSCRIPTION DEBUG] Middleware error: " . json_encode($response['error']));
+            return false;
+        }
+    } else {
+        error_log("🔑 [VOICE TRANSCRIPTION DEBUG] Using direct OpenAI API");
+        
+        // Direct OpenAI call - need to download file first
+        $is_delete = false;
+        if (strpos($path_or_url, 'http') === 0) {
+            error_log("🎙️ [VOICE TRANSCRIPTION DEBUG] URL detected, attempting to download file");
+            $path_file = sb_upload_path(false, true) . '/' . basename($path_or_url);
+            error_log("🎙️ [VOICE TRANSCRIPTION DEBUG] Checking for existing file: {$path_file}");
+            
+            if (file_exists($path_file)) {
+                error_log("✅ [VOICE TRANSCRIPTION DEBUG] File already exists locally");
+                $path_or_url = $path_file;
+            } else {
+                error_log("📥 [VOICE TRANSCRIPTION DEBUG] Downloading file from URL");
+                $is_delete = true;
+                $path_or_url = sb_download_file($path_or_url, 'temp_open_ai_' . basename($path_or_url), false, [], 0, true);
+                error_log("📥 [VOICE TRANSCRIPTION DEBUG] Download result: " . $path_or_url);
+            }
+        }
+        
+        // Validate file exists before sending to OpenAI
+        if (!file_exists($path_or_url)) {
+            error_log("❌ [VOICE TRANSCRIPTION DEBUG] File does not exist: {$path_or_url}");
+            return false;
+        }
+        
+        $file_size = filesize($path_or_url);
+        error_log("📁 [VOICE TRANSCRIPTION DEBUG] File exists, size: {$file_size} bytes");
+        
+        if ($file_size == 0) {
+            error_log("❌ [VOICE TRANSCRIPTION DEBUG] File is empty!");
+            if ($is_delete) {
+                sb_file_delete($path_or_url);
+            }
+            return false;
+        }
+        
+        $api_key = sb_open_ai_key();
+        error_log("🔑 [VOICE TRANSCRIPTION DEBUG] API key: " . (empty($api_key) ? 'MISSING' : substr($api_key, 0, 10) . '...'));
+        
+        error_log("🚀 [VOICE TRANSCRIPTION DEBUG] Sending file to OpenAI Whisper API");
+        $response = sb_curl('https://api.openai.com/v1/audio/transcriptions', ['file' => new CURLFile($path_or_url), 'model' => 'whisper-1', 'language' => $audio_language], ['Content-Type: multipart/form-data', 'Authorization: Bearer ' . $api_key], 'POST', 30);
+        
+        error_log("📨 [VOICE TRANSCRIPTION DEBUG] OpenAI Response: " . json_encode($response));
+        
+        if ($is_delete) {
+            error_log("🗑️ [VOICE TRANSCRIPTION DEBUG] Deleting temporary file: {$path_or_url}");
+            sb_file_delete($path_or_url);
+        }
+    }
+    
     $message = sb_isset($response, 'text');
     if ($message) {
+        error_log("✅ [VOICE TRANSCRIPTION DEBUG] Successfully transcribed: '{$message}'");
+        
+        // Cache the transcription to avoid duplicate processing
+        $SB_VOICE_TRANSCRIPTION_CACHE[$cache_key] = $message;
+        
+        // Track token usage for transcription
+        // Priority: 1) Middleware token count, 2) File size estimation
+        $tokens_from_middleware = sb_isset($response, 'tokens');
+        if (!$tokens_from_middleware) {
+            // Also check for 'usage' object (similar to chat completions)
+            $usage = sb_isset($response, 'usage');
+            if ($usage && isset($usage['total_tokens'])) {
+                $tokens_from_middleware = $usage['total_tokens'];
+            }
+        }
+        
+        if ($tokens_from_middleware && $tokens_from_middleware > 0) {
+            // Use actual token count from middleware (most accurate)
+            error_log("💎 [VOICE TRANSCRIPTION DEBUG] Using token count from middleware: {$tokens_from_middleware} tokens");
+            
+            // Track with actual token count (pass model name to match chat completion flow)
+            sb_cloud_membership_use_credits('whisper-1', 'open-ai', $tokens_from_middleware, $conversation_id);
+            error_log("💰 [VOICE TRANSCRIPTION DEBUG] Token usage tracked: {$tokens_from_middleware} tokens for conversation {$conversation_id}");
+        } else {
+            // Fallback: Estimate tokens from file size (legacy method)
+            error_log("📊 [VOICE TRANSCRIPTION DEBUG] No token count from middleware, estimating from file size");
+            
+            $file_size_for_tracking = 0;
+            if ($use_external_endpoint && $external_endpoint_url) {
+                // When using middleware, check if file_size is in the response
+                $file_size_for_tracking = sb_isset($response, 'file_size');
+                if (!$file_size_for_tracking) {
+                    // Try to get file size from the original path if it's a local file
+                    $original_path = strpos($path_or_url, 'http') === 0 ? 
+                        sb_upload_path(false, true) . '/' . basename($path_or_url) : $path_or_url;
+                    if (file_exists($original_path)) {
+                        $file_size_for_tracking = filesize($original_path);
+                        error_log("📊 [VOICE TRANSCRIPTION DEBUG] File size for token tracking: {$file_size_for_tracking} bytes (from local file)");
+                    }
+                } else {
+                    error_log("📊 [VOICE TRANSCRIPTION DEBUG] File size for token tracking: {$file_size_for_tracking} bytes (from middleware)");
+                }
+            } else {
+                // Direct API call - we have the file path
+                $file_size_for_tracking = file_exists($path_or_url) ? filesize($path_or_url) : 0;
+                error_log("📊 [VOICE TRANSCRIPTION DEBUG] File size for token tracking: {$file_size_for_tracking} bytes (direct API)");
+            }
+            
+            if ($file_size_for_tracking && $file_size_for_tracking > 0) {
+                // Create a temporary file handle for token tracking (system expects a file path for 'whisper')
+                $temp_tracking_file = sb_upload_path(false, true) . '/temp_token_tracking_' . basename($path_or_url);
+                
+                // If the file doesn't exist, use the original file
+                if (!file_exists($temp_tracking_file)) {
+                    $original_file = strpos($path_or_url, 'http') === 0 ? 
+                        sb_upload_path(false, true) . '/' . basename($path_or_url) : $path_or_url;
+                    if (file_exists($original_file)) {
+                        $temp_tracking_file = $original_file;
+                    }
+                }
+                
+                // Track credits (system will estimate tokens from file size)
+                sb_cloud_membership_use_credits('whisper', 'open-ai', $temp_tracking_file, $conversation_id);
+                error_log("💰 [VOICE TRANSCRIPTION DEBUG] Token usage tracked (estimated from file size) for conversation {$conversation_id}");
+            } else {
+                error_log("⚠️ [VOICE TRANSCRIPTION DEBUG] Could not track tokens: no token count or file size available");
+            }
+        }
+        
         if ($conversation_id || $message_id) {
             if (!$message_id) {
                 $message_id = sb_isset(sb_db_get('SELECT id FROM sb_messages WHERE conversation_id = ' . sb_db_escape($conversation_id, true) . ' ORDER BY id DESC LIMIT 1'), 'id');
@@ -3384,11 +3548,11 @@ function sb_open_ai_audio_to_text($path_or_url, $audio_language = false, $user_i
             }
         }
     } else {
+        error_log("❌ [VOICE TRANSCRIPTION DEBUG] No text in response");
+        error_log("❌ [VOICE TRANSCRIPTION DEBUG] Full response structure: " . print_r($response, true));
         sb_error('open-ai-error', 'sb_open_ai_audio_to_text', $response);
     }
-    if ($is_delete) {
-        sb_file_delete($path_or_url);
-    }
+    
     return $message;
 }
 
