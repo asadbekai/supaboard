@@ -201,6 +201,19 @@ if ((sb_isset($_GET, 'payment_type') == 'tokens' || sb_isset($_GET, 'payment_typ
                         </thead>
                         <tbody></tbody>
                     </table>
+                    <div class="sb-token-pagination" style="display: none;">
+                        <button class="sb-btn-pagination sb-btn-prev" title="Previous">
+                            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                                <path d="M10 12L6 8L10 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </button>
+                        <span class="sb-pagination-info"></span>
+                        <button class="sb-btn-pagination sb-btn-next" title="Next">
+                            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                                <path d="M6 4L10 8L6 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </button>
+                    </div>
                 </div>
                 <div id="tab-invoices" class="sb-loading">
                     <h2 class="addons-title first-title">

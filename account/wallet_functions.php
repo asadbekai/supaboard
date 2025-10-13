@@ -152,11 +152,13 @@ function wallet_deduct_tokens($user_id, $tokens, $note = '') {
  * @param string $date_from - Start date (optional)
  * @param string $date_to - End date (optional)
  * @param int $limit - Number of records to return (default: 50)
- * @return array - Transaction history
+ * @param int $offset - Number of records to skip (for pagination, default: 0)
+ * @return array - Transaction history with total count
  */
-function wallet_get_transactions($user_id, $date_from = false, $date_to = false, $limit = 50) {
+function wallet_get_transactions($user_id, $date_from = false, $date_to = false, $limit = 50, $offset = 0) {
     $user_id = db_escape($user_id, true);
     $limit = intval($limit);
+    $offset = intval($offset);
     
     $where = 'WHERE user_id = ' . $user_id;
     
@@ -167,8 +169,13 @@ function wallet_get_transactions($user_id, $date_from = false, $date_to = false,
         $where .= ' AND timestamp <= "' . db_escape($date_to) . '"';
     }
     
+    // Get total count for pagination
+    $count_query = 'SELECT COUNT(*) as total FROM token_usage_log ' . $where;
+    $total_result = db_get($count_query);
+    $total_count = $total_result ? intval($total_result['total']) : 0;
+    
     // Get transactions without JOIN for now (simpler, always works)
-    $query = 'SELECT * FROM token_usage_log ' . $where . ' ORDER BY timestamp DESC LIMIT ' . $limit;
+    $query = 'SELECT * FROM token_usage_log ' . $where . ' ORDER BY timestamp DESC LIMIT ' . $limit . ' OFFSET ' . $offset;
     
     $transactions = db_get($query, false);
     
@@ -223,7 +230,8 @@ function wallet_get_transactions($user_id, $date_from = false, $date_to = false,
     return [
         'user_id' => intval($user_id),
         'transactions' => $transactions,
-        'count' => is_array($transactions) ? count($transactions) : 0
+        'count' => is_array($transactions) ? count($transactions) : 0,
+        'total_count' => $total_count
     ];
 }
 

@@ -94,6 +94,88 @@
             let encrypted_code;
             let profile_keys = box_account.find('#tab-profile .sb-input:not(#password)').map(function () { return $(this).attr('id') }).get();
             let menu = box_account.find('.plans-box-menu');
+            
+            // Token Usage Pagination Functions
+            function loadTokenUsagePage(tab, page) {
+                const perPage = tab.data('per-page') || 50;
+                const offset = (page - 1) * perPage;
+                
+                console.log('Loading page', page, 'with offset', offset);
+                
+                ajax('get-token-usage-history', { limit: perPage, offset: offset }, (response) => {
+                    console.log('Token usage response:', response);
+                    let code = '';
+                    try {
+                        if (response && response.transactions && response.transactions.length > 0) {
+                            let transactions = response.transactions;
+                            for (var i = 0; i < transactions.length; i++) {
+                                let tx = transactions[i];
+                                let date = new Date(tx.timestamp);
+                                let formattedDate = date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                                let tokensDisplay = '-';
+                                if (tx.tokens_used > 0) {
+                                    if (tx.tokens_used >= 1000000) {
+                                        tokensDisplay = (tx.tokens_used / 1000000).toFixed(2) + 'M';
+                                    } else if (tx.tokens_used >= 1000) {
+                                        tokensDisplay = (tx.tokens_used / 1000).toFixed(1) + 'K';
+                                    } else {
+                                        tokensDisplay = tx.tokens_used.toString();
+                                    }
+                                }
+                                
+                                // Get client name
+                                let clientName = tx.client_name || 'System';
+                                
+                                // Always show "Sapienta AI" for any OpenAI model
+                                let aiProvider = 'Sapienta AI';
+                                
+                                code += `<tr>
+                                    <td>${formattedDate}</td>
+                                    <td>${clientName}</td>
+                                    <td>${aiProvider}</td>
+                                    <td class="sb-token-count">${tokensDisplay}</td>
+                                </tr>`;
+                            }
+                            tab.find('tbody').html(code);
+                            
+                            // Update pagination controls
+                            updatePaginationControls(tab, page, perPage, response.total_count);
+                        } else {
+                            tab.find('tbody').html('<tr><td colspan="4" style="text-align:center;padding:40px;">No AI interactions yet. Start chatting with customers to see token usage.</td></tr>');
+                            tab.find('.sb-token-pagination').hide();
+                        }
+                    } catch(e) {
+                        console.error('Error rendering token usage:', e);
+                        tab.find('tbody').html('<tr><td colspan="4" style="text-align:center;padding:40px;color:red;">Error loading data. Please refresh the page.</td></tr>');
+                    }
+                    tab.removeClass('sb-loading');
+                    console.log('Loading removed');
+                });
+            }
+            
+            function updatePaginationControls(tab, currentPage, perPage, totalCount) {
+                const totalPages = Math.ceil(totalCount / perPage);
+                const startRecord = (currentPage - 1) * perPage + 1;
+                const endRecord = Math.min(currentPage * perPage, totalCount);
+                
+                if (totalCount > perPage) {
+                    const pagination = tab.find('.sb-token-pagination');
+                    pagination.show();
+                    
+                    // Update info text
+                    pagination.find('.sb-pagination-info').text(`${startRecord}-${endRecord} of ${totalCount}`);
+                    
+                    // Enable/disable buttons
+                    pagination.find('.sb-btn-prev').prop('disabled', currentPage === 1);
+                    pagination.find('.sb-btn-next').prop('disabled', currentPage === totalPages);
+                    
+                    // Store current page
+                    tab.data('current-page', currentPage);
+                    tab.data('total-pages', totalPages);
+                } else {
+                    tab.find('.sb-token-pagination').hide();
+                }
+            }
 
             if (URL.includes('#tokens') || URL.includes('#credits')) {
                 setTimeout(() => {
@@ -217,54 +299,13 @@
                     let tab = box_account.find('#tab-token-usage');
                     console.log('Tab found:', tab.length, 'Has sb-loading:', tab.hasClass('sb-loading'));
                     if (tab.hasClass('sb-loading')) {
-                        console.log('Starting AJAX call...');
-                        ajax('get-token-usage-history', {}, (response) => {
-                            console.log('Token usage response:', response);
-                            let code = '';
-                            try {
-                                if (response && response.transactions && response.transactions.length > 0) {
-                                    let transactions = response.transactions;
-                                    for (var i = 0; i < transactions.length; i++) {
-                                        let tx = transactions[i];
-                                        let date = new Date(tx.timestamp);
-                                        let formattedDate = date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
-                                        let tokensDisplay = '-';
-                                        if (tx.tokens_used > 0) {
-                                            if (tx.tokens_used >= 1000000) {
-                                                tokensDisplay = (tx.tokens_used / 1000000).toFixed(2) + 'M';
-                                            } else if (tx.tokens_used >= 1000) {
-                                                tokensDisplay = (tx.tokens_used / 1000).toFixed(1) + 'K';
-                                            } else {
-                                                tokensDisplay = tx.tokens_used.toString();
-                                            }
-                                        }
-                                        
-                                        // Get client name
-                                        let clientName = tx.client_name || 'System';
-                                        
-                                        // Always show "Sapienta AI" for any OpenAI model
-                                        let aiProvider = 'Sapienta AI';
-                                        
-                                        code += `<tr>
-                                            <td>${formattedDate}</td>
-                                            <td>${clientName}</td>
-                                            <td>${aiProvider}</td>
-                                            <td class="sb-token-count">${tokensDisplay}</td>
-                                        </tr>`;
-                                    }
-                                    tab.find('tbody').html(code);
-                                } else {
-                                    tab.find('tbody').html('<tr><td colspan="4" style="text-align:center;padding:40px;">No AI interactions yet. Start chatting with customers to see token usage.</td></tr>');
-                                }
-                            } catch(e) {
-                                console.error('Error rendering token usage:', e);
-                                tab.find('tbody').html('<tr><td colspan="4" style="text-align:center;padding:40px;color:red;">Error loading data. Please refresh the page.</td></tr>');
-                            }
-                            tab.removeClass('sb-loading');
-                            console.log('Loading removed');
-                        });
+                        // Initialize pagination state
+                        tab.data('current-page', 1);
+                        tab.data('per-page', 50);
+                        loadTokenUsagePage(tab, 1);
                     }
                 }
+                
                 if (tab_id == 'profile') {
                     setTimeout(() => { banners('verify') }, 1000);
                 }
@@ -273,6 +314,24 @@
                     setTimeout(() => { document.location = location.href.substring(0, location.href.indexOf('/account')) + '?login' }, 300);
                 }
                 window.history.replaceState(null, null, '?tab=' + tab_id + (location.href.includes('debug') ? '&debug' : ''));
+            });
+            
+            // Pagination button event handlers for token usage
+            box_account.on('click', '.sb-btn-prev', function () {
+                const tab = box_account.find('#tab-token-usage');
+                const currentPage = tab.data('current-page') || 1;
+                if (currentPage > 1) {
+                    loadTokenUsagePage(tab, currentPage - 1);
+                }
+            });
+            
+            box_account.on('click', '.sb-btn-next', function () {
+                const tab = box_account.find('#tab-token-usage');
+                const currentPage = tab.data('current-page') || 1;
+                const totalPages = tab.data('total-pages') || 1;
+                if (currentPage < totalPages) {
+                    loadTokenUsagePage(tab, currentPage + 1);
+                }
             });
 
             box_account.on('click', '.btn-verify-email,.btn-verify-phone', function () {

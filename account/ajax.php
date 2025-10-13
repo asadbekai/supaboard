@@ -55,7 +55,7 @@ if (isset($_POST['function'])) {
         case 'wallet-deduct-tokens':
             ajax_response(wallet_deduct_tokens($_POST['user_id'], $_POST['tokens'], sb_isset($_POST, 'note')));
         case 'get-token-usage-history':
-            $result = wallet_get_transactions(get_active_account_id(), sb_isset($_POST, 'date_from'), sb_isset($_POST, 'date_to'), sb_isset($_POST, 'limit', 100));
+            $result = wallet_get_transactions(get_active_account_id(), sb_isset($_POST, 'date_from'), sb_isset($_POST, 'date_to'), sb_isset($_POST, 'limit', 50), sb_isset($_POST, 'offset', 0));
             ajax_response($result);
         case 'get-token-chart-data':
             $user_id = get_active_account_id();
