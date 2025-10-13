@@ -766,24 +766,15 @@ function membership_use_credits($spending_source, $extra = false, $conversation_
     // NEW TOKEN WALLET SYSTEM: Deduct actual tokens used (no pricing calculations)
     // $extra contains the actual token count from OpenAI API or calculated tokens
     
+    // NOTE: Audio transcription is now tracked separately in audio_transcription_log
+    // This function no longer handles 'whisper', 'cx-audio', 'es-audio'
+    // Use membership_log_audio_transcription() instead for audio transcription
+    
     $tokens_used = 0;
     $user_id = get_active_account_id();
     
     // Calculate tokens based on operation type
     switch ($spending_source) {
-        case 'whisper':
-        case 'cx-audio':
-        case 'es-audio':
-            // Audio: estimate tokens from file size
-            $browser = sb_isset($_SERVER, 'HTTP_SEC_CH_UA', '');
-            $divider = 18;
-            if (strpos($browser, 'Opera') !== false) {
-                $divider = 8;
-            }
-            $amount = ($spending_source == 'whisper' ? filesize($extra) : $extra) / 1000 / $divider;
-            $tokens_used = intval($amount * 100); // Estimate tokens for audio
-            break;
-            
         case 'translation':
             // Translation: character count as rough token estimate
             $tokens_used = strlen($extra);
@@ -3210,6 +3201,82 @@ function membership_get_token_usage_monthly($user_id) {
 
 function membership_format_token_number($number) {
     return number_format(intval($number));
+}
+
+/*
+ * Audio Transcription Tracking Functions
+ * -----------------------------------------------------------
+ * These functions track audio transcription usage by duration (minutes/seconds)
+ * instead of tokens, providing more accurate billing for Whisper API.
+ */
+
+function membership_log_audio_transcription($user_id, $conversation_id, $duration_seconds, $file_size = null, $model = 'whisper-1') {
+    $user_id = db_escape($user_id, true);
+    $conversation_id = $conversation_id ? db_escape($conversation_id, true) : 'NULL';
+    $duration_seconds = floatval($duration_seconds);
+    $file_size = $file_size ? intval($file_size) : 'NULL';
+    $model = db_escape($model);
+    
+    // Check if table exists (for migration compatibility)
+    $table_exists = db_get('SHOW TABLES LIKE "audio_transcription_log"');
+    if (!$table_exists) {
+        error_log('⚠️ audio_transcription_log table does not exist. Run database migration.');
+        return false;
+    }
+    
+    $query = 'INSERT INTO audio_transcription_log (user_id, conversation_id, duration_seconds, file_size, model, timestamp) VALUES (' . 
+             $user_id . ', ' . $conversation_id . ', ' . $duration_seconds . ', ' . $file_size . ', "' . $model . '", NOW())';
+    
+    return db_query($query);
+}
+
+function membership_get_audio_transcription_stats($user_id, $date_from = false, $date_to = false) {
+    $user_id = db_escape($user_id, true);
+    
+    // Check if table exists (for migration compatibility)
+    $table_exists = db_get('SHOW TABLES LIKE "audio_transcription_log"');
+    if (!$table_exists) {
+        return [
+            'total_seconds' => 0,
+            'total_minutes' => 0,
+            'total_calls' => 0,
+            'daily' => []
+        ];
+    }
+    
+    $where = 'WHERE user_id = ' . $user_id;
+    
+    if ($date_from) {
+        $where .= ' AND timestamp >= "' . db_escape($date_from) . '"';
+    }
+    if ($date_to) {
+        $where .= ' AND timestamp <= "' . db_escape($date_to) . '"';
+    }
+    
+    // Get total duration
+    $totals = db_get('SELECT SUM(duration_seconds) as total_seconds, COUNT(*) as total_calls FROM audio_transcription_log ' . $where);
+    
+    // Get daily usage for current month
+    $month_start = date('Y-m-01');
+    $month_end = date('Y-m-t');
+    $daily = db_get('SELECT DATE(timestamp) as date, SUM(duration_seconds) as seconds, COUNT(*) as calls FROM audio_transcription_log WHERE user_id = ' . $user_id . ' AND timestamp >= "' . $month_start . '" AND timestamp <= "' . $month_end . ' 23:59:59" GROUP BY DATE(timestamp) ORDER BY date ASC', false);
+    
+    $total_seconds = floatval(sb_isset($totals, 'total_seconds', 0));
+    
+    return [
+        'total_seconds' => $total_seconds,
+        'total_minutes' => round($total_seconds / 60, 2),
+        'total_calls' => intval(sb_isset($totals, 'total_calls', 0)),
+        'daily' => $daily ? $daily : []
+    ];
+}
+
+function membership_get_audio_transcription_monthly($user_id) {
+    $user_id = db_escape($user_id, true);
+    $date_start = date('Y-m-01 00:00:00'); // First day of current month
+    $date_end = date('Y-m-t 23:59:59'); // Last day of current month
+    
+    return membership_get_audio_transcription_stats($user_id, $date_start, $date_end);
 }
 
 ?>

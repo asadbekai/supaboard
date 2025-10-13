@@ -345,16 +345,38 @@ function box_credits($auto_recharge = true) {
     
     // Get token usage stats (with error handling for migration compatibility)
     $total_ai_tokens = '0';
+    $total_embeddings_tokens = 0;
     try {
         $token_stats = membership_get_token_usage_monthly($user_id);
-        $total_ai_tokens = membership_format_token_number($token_stats['total_tokens']);
+        
+        // Get embeddings usage separately (not shown in token_usage_log but included in total)
+        $embeddings_stats = wallet_get_embeddings_usage($user_id, date('Y-m-01 00:00:00'), date('Y-m-t 23:59:59'));
+        $total_embeddings_tokens = intval(sb_isset($embeddings_stats, 'total_embeddings_tokens', 0));
+        
+        // Include embeddings in the displayed total
+        $total_tokens_with_embeddings = $token_stats['total_tokens'] + $total_embeddings_tokens;
+        $total_ai_tokens = membership_format_token_number($total_tokens_with_embeddings);
     } catch (Exception $e) {
         // Table doesn't exist yet (migration not run) - show 0
         $total_ai_tokens = '0';
     }
     
-    // PURE TOKEN SYSTEM: Clean token display
-    echo '<h2 id="tokens" class="addons-title">' . sb_('Tokens') . '</h2><p>' . sb_('Your token balance is managed by your administrator. View detailed usage in the Token Usage tab.') . '</p><div class="box-maso maso-box-tokens"><div class="box-black"><h2>' . sb_('Available Balance') . '</h2><div class="token-balance-large">' . $token_balance_formatted . '</div><span class="token-label">tokens</span></div><div class="box-black"><h2>' . sb_('Used This Month') . '</h2><div class="token-balance-large">' . $total_ai_tokens . '</div><span class="token-label">tokens</span></div></div>';
+    // Get audio transcription usage (always in minutes, billed per minute)
+    $total_audio_minutes = '0.00';
+    try {
+        $audio_stats = membership_get_audio_transcription_monthly($user_id);
+        $total_minutes = floatval($audio_stats['total_minutes']);
+        
+        // Always display in minutes (billing unit)
+        // Show 2 decimal places for precision (e.g., 0.03 minutes visible)
+        $total_audio_minutes = number_format($total_minutes, 2);
+    } catch (Exception $e) {
+        // Table doesn't exist yet (migration not run) - show 0.00
+        $total_audio_minutes = '0.00';
+    }
+    
+    // PURE TOKEN SYSTEM: Clean token display with audio transcription
+    echo '<h2 id="tokens" class="addons-title">' . sb_('Tokens') . '</h2><p>' . sb_('Your token balance is managed by your administrator. View detailed usage in the Token Usage tab.') . '</p><div class="box-maso maso-box-tokens"><div class="box-black"><h2>' . sb_('Available Balance') . '</h2><div class="token-balance-large">' . $token_balance_formatted . '</div><span class="token-label">tokens</span></div><div class="box-black"><h2>' . sb_('Used This Month') . '</h2><div class="token-balance-large">' . $total_ai_tokens . '</div><span class="token-label">tokens</span></div><div class="box-black"><h2>' . sb_('Transcription This Month') . '</h2><div class="token-balance-large">' . $total_audio_minutes . '</div><span class="token-label">minutes</span></div></div>';
 }
 
 function box_addons() {

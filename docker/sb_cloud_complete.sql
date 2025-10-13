@@ -114,6 +114,22 @@ CREATE TABLE IF NOT EXISTS `token_usage_log` (
   CONSTRAINT `FK_token_usage_users` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Cloud audio transcription log (tracks audio duration in seconds)
+CREATE TABLE IF NOT EXISTS `audio_transcription_log` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `user_id` int(11) NOT NULL,
+  `conversation_id` int(11) DEFAULT NULL,
+  `duration_seconds` decimal(10,2) NOT NULL DEFAULT 0 COMMENT 'Audio duration in seconds',
+  `file_size` int(11) DEFAULT NULL COMMENT 'File size in bytes',
+  `model` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT 'whisper-1',
+  `timestamp` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `FK_audio_transcription_users` (`user_id`),
+  KEY `idx_timestamp` (`timestamp`),
+  KEY `idx_user_timestamp` (`user_id`, `timestamp`),
+  CONSTRAINT `FK_audio_transcription_users` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ========================================
 -- SUPPORT BOARD APPLICATION TABLES (with sb_ prefix)
 -- Used by script/include/functions.php

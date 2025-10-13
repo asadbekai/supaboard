@@ -3493,67 +3493,64 @@ function sb_open_ai_audio_to_text($path_or_url, $audio_language = false, $user_i
         // Cache the transcription to avoid duplicate processing
         $SB_VOICE_TRANSCRIPTION_CACHE[$cache_key] = $message;
         
-        // Track token usage for transcription
-        // Priority: 1) Middleware token count, 2) File size estimation
-        $tokens_from_middleware = sb_isset($response, 'tokens');
-        if (!$tokens_from_middleware) {
-            // Also check for 'usage' object (similar to chat completions)
-            $usage = sb_isset($response, 'usage');
-            if ($usage && isset($usage['total_tokens'])) {
-                $tokens_from_middleware = $usage['total_tokens'];
-            }
-        }
+        // Track audio transcription usage by DURATION (not tokens)
+        // ONLY track successful transcriptions from our codebase (not every recording)
+        // Priority: 1) audio_duration_seconds from middleware, 2) Estimate from file size
+        $duration_seconds = sb_isset($response, 'audio_duration_seconds'); // Middleware returns this field
+        $file_size = sb_isset($response, 'file_size');
         
-        if ($tokens_from_middleware && $tokens_from_middleware > 0) {
-            // Use actual token count from middleware (most accurate)
-            error_log("💎 [VOICE TRANSCRIPTION DEBUG] Using token count from middleware: {$tokens_from_middleware} tokens");
+        if (!$duration_seconds || $duration_seconds <= 0) {
+            // Fallback: Estimate duration from file size
+            error_log("📊 [VOICE TRANSCRIPTION DEBUG] No audio_duration_seconds from middleware, estimating from file size");
             
-            // Track with actual token count (pass model name to match chat completion flow)
-            sb_cloud_membership_use_credits('whisper-1', 'open-ai', $tokens_from_middleware, $conversation_id);
-            error_log("💰 [VOICE TRANSCRIPTION DEBUG] Token usage tracked: {$tokens_from_middleware} tokens for conversation {$conversation_id}");
-        } else {
-            // Fallback: Estimate tokens from file size (legacy method)
-            error_log("📊 [VOICE TRANSCRIPTION DEBUG] No token count from middleware, estimating from file size");
-            
-            $file_size_for_tracking = 0;
+            $file_size_for_estimation = 0;
             if ($use_external_endpoint && $external_endpoint_url) {
                 // When using middleware, check if file_size is in the response
-                $file_size_for_tracking = sb_isset($response, 'file_size');
-                if (!$file_size_for_tracking) {
+                $file_size_for_estimation = $file_size;
+                if (!$file_size_for_estimation) {
                     // Try to get file size from the original path if it's a local file
                     $original_path = strpos($path_or_url, 'http') === 0 ? 
                         sb_upload_path(false, true) . '/' . basename($path_or_url) : $path_or_url;
                     if (file_exists($original_path)) {
-                        $file_size_for_tracking = filesize($original_path);
-                        error_log("📊 [VOICE TRANSCRIPTION DEBUG] File size for token tracking: {$file_size_for_tracking} bytes (from local file)");
+                        $file_size_for_estimation = filesize($original_path);
+                        error_log("📊 [VOICE TRANSCRIPTION DEBUG] File size for duration estimation: {$file_size_for_estimation} bytes (from local file)");
                     }
                 } else {
-                    error_log("📊 [VOICE TRANSCRIPTION DEBUG] File size for token tracking: {$file_size_for_tracking} bytes (from middleware)");
+                    error_log("📊 [VOICE TRANSCRIPTION DEBUG] File size for duration estimation: {$file_size_for_estimation} bytes (from middleware)");
                 }
             } else {
                 // Direct API call - we have the file path
-                $file_size_for_tracking = file_exists($path_or_url) ? filesize($path_or_url) : 0;
-                error_log("📊 [VOICE TRANSCRIPTION DEBUG] File size for token tracking: {$file_size_for_tracking} bytes (direct API)");
+                $file_size_for_estimation = file_exists($path_or_url) ? filesize($path_or_url) : 0;
+                error_log("📊 [VOICE TRANSCRIPTION DEBUG] File size for duration estimation: {$file_size_for_estimation} bytes (direct API)");
             }
             
-            if ($file_size_for_tracking && $file_size_for_tracking > 0) {
-                // Create a temporary file handle for token tracking (system expects a file path for 'whisper')
-                $temp_tracking_file = sb_upload_path(false, true) . '/temp_token_tracking_' . basename($path_or_url);
-                
-                // If the file doesn't exist, use the original file
-                if (!file_exists($temp_tracking_file)) {
-                    $original_file = strpos($path_or_url, 'http') === 0 ? 
-                        sb_upload_path(false, true) . '/' . basename($path_or_url) : $path_or_url;
-                    if (file_exists($original_file)) {
-                        $temp_tracking_file = $original_file;
-                    }
+            if ($file_size_for_estimation && $file_size_for_estimation > 0) {
+                // Estimate duration: MP3 at ~128kbps = ~16KB per second
+                $file_size_kb = $file_size_for_estimation / 1024;
+                $duration_seconds = $file_size_kb / 16;
+                $file_size = $file_size_for_estimation;
+                error_log("📊 [VOICE TRANSCRIPTION DEBUG] Estimated duration: {$duration_seconds} seconds from file size");
+            }
+        } else {
+            error_log("💎 [VOICE TRANSCRIPTION DEBUG] Using audio_duration_seconds from middleware: {$duration_seconds} seconds");
+        }
+        
+        // Track audio transcription duration (only for successful transcriptions)
+        if ($duration_seconds && $duration_seconds > 0 && $message) {
+            if (sb_is_cloud()) {
+                require_once(SB_CLOUD_PATH . '/account/functions.php');
+                $cloud_user_id = get_active_account_id();
+                if ($cloud_user_id) {
+                    membership_log_audio_transcription($cloud_user_id, $conversation_id, $duration_seconds, $file_size, 'whisper-1');
+                    $duration_minutes = round($duration_seconds / 60, 2);
+                    error_log("💰 [VOICE TRANSCRIPTION DEBUG] Duration tracked: {$duration_seconds} seconds ({$duration_minutes} minutes) for conversation {$conversation_id}");
                 }
-                
-                // Track credits (system will estimate tokens from file size)
-                sb_cloud_membership_use_credits('whisper', 'open-ai', $temp_tracking_file, $conversation_id);
-                error_log("💰 [VOICE TRANSCRIPTION DEBUG] Token usage tracked (estimated from file size) for conversation {$conversation_id}");
+            }
+        } else {
+            if (!$message) {
+                error_log("⚠️ [VOICE TRANSCRIPTION DEBUG] Transcription failed - duration NOT tracked");
             } else {
-                error_log("⚠️ [VOICE TRANSCRIPTION DEBUG] Could not track tokens: no token count or file size available");
+                error_log("⚠️ [VOICE TRANSCRIPTION DEBUG] Could not track duration: no duration or file size available");
             }
         }
         
