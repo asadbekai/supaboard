@@ -344,18 +344,14 @@ function box_credits($auto_recharge = true) {
     $checked = super_get_user_data('auto_recharge', $user_id) ? ' checked' : '';
     
     // Get token usage stats (with error handling for migration compatibility)
+    // NOTE: Middleware now returns aggregated_usage.total_tokens_with_embeddings
+    // which already includes embeddings, so we don't add them separately
     $total_ai_tokens = '0';
-    $total_embeddings_tokens = 0;
     try {
         $token_stats = membership_get_token_usage_monthly($user_id);
         
-        // Get embeddings usage separately (not shown in token_usage_log but included in total)
-        $embeddings_stats = wallet_get_embeddings_usage($user_id, date('Y-m-01 00:00:00'), date('Y-m-t 23:59:59'));
-        $total_embeddings_tokens = intval(sb_isset($embeddings_stats, 'total_embeddings_tokens', 0));
-        
-        // Include embeddings in the displayed total
-        $total_tokens_with_embeddings = $token_stats['total_tokens'] + $total_embeddings_tokens;
-        $total_ai_tokens = membership_format_token_number($total_tokens_with_embeddings);
+        // Total tokens (embeddings already included via middleware's aggregated_usage)
+        $total_ai_tokens = membership_format_token_number($token_stats['total_tokens']);
     } catch (Exception $e) {
         // Table doesn't exist yet (migration not run) - show 0
         $total_ai_tokens = '0';

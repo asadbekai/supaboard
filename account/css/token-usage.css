@@ -62,12 +62,31 @@
 
 /* Token Display Enhancements */
 
-.maso-box-tokens,
+.maso-box-tokens {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 20px;
+    margin-top: 20px;
+}
+
 .maso-box-credits {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 20px;
     margin-top: 20px;
+}
+
+/* Responsive: Stack vertically on smaller screens */
+@media (max-width: 1200px) {
+    .maso-box-tokens {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+@media (max-width: 768px) {
+    .maso-box-tokens {
+        grid-template-columns: 1fr;
+    }
 }
 
 .box-black .token-balance-large {

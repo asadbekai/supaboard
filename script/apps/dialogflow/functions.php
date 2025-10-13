@@ -1415,10 +1415,30 @@ function sb_open_ai_curl($url_part, $post_fields = [], $type = 'POST', $conversa
         }
         // Deduct tokens if we're in cloud mode and have usage data
         if (sb_is_cloud()) {
-            $tokens = sb_isset(sb_isset($response, 'usage'), 'total_tokens');
-            if ($tokens && $tokens > 0) {
-                $model = sb_isset($post_fields, 'model', 'gpt-4o-mini');
-                sb_cloud_membership_use_credits($model, 'open-ai', $tokens, $conversation_id);
+            // IMPORTANT: Don't log embeddings tokens separately - they're included in chat completion's aggregated total
+            // Only log tokens for non-embeddings calls (chat/completions, etc.)
+            $is_embeddings_call = ($url_part === 'embeddings');
+            
+            if (!$is_embeddings_call) {
+                // Priority: Use aggregated_usage.total_tokens_with_embeddings from middleware (includes embeddings)
+                // Fallback: Use usage.total_tokens (direct tokens only)
+                $aggregated_usage = sb_isset($response, 'aggregated_usage');
+                if ($aggregated_usage && isset($aggregated_usage['total_tokens_with_embeddings'])) {
+                    // Middleware provides aggregated usage including embeddings
+                    $tokens = intval($aggregated_usage['total_tokens_with_embeddings']);
+                    error_log("💎 [TOKEN TRACKING] Using aggregated total with embeddings: {$tokens} tokens (conversation_id: {$conversation_id})");
+                } else {
+                    // Fallback to direct tokens only (no related embeddings found)
+                    $tokens = sb_isset(sb_isset($response, 'usage'), 'total_tokens');
+                    error_log("💎 [TOKEN TRACKING] Using direct tokens only: {$tokens} tokens (no embeddings aggregated)");
+                }
+                
+                if ($tokens && $tokens > 0) {
+                    $model = sb_isset($post_fields, 'model', 'gpt-4o-mini');
+                    sb_cloud_membership_use_credits($model, 'open-ai', $tokens, $conversation_id);
+                }
+            } else {
+                error_log("🔹 [TOKEN TRACKING] Skipping embeddings token logging - will be included in next chat completion");
             }
         }
         return $response;
@@ -2706,7 +2726,7 @@ function sb_open_ai_embeddings_delete($sources_to_delete) {
     return $is_all_website || $is_all_conversations || $deleted == $count_sources_to_delete;
 }
 
-function sb_open_ai_embeddings_generate($paragraphs_or_string, $save_source = false) {
+function sb_open_ai_embeddings_generate($paragraphs_or_string, $save_source = false, $conversation_id = false) {
     if (is_string($paragraphs_or_string)) {
         if (mb_substr(trim($paragraphs_or_string), 0, 1) == '[') {
             $paragraphs_or_string_ = json_decode($paragraphs_or_string, true);
@@ -2818,7 +2838,7 @@ function sb_open_ai_embeddings_generate($paragraphs_or_string, $save_source = fa
             array_push($paragraphs_texts, is_string($paragraphs[$i]) ? $paragraphs[$i] : $paragraphs[$i][0]);
             array_push($paragraphs_languages, is_string($paragraphs[$i]) ? '' : (is_string($paragraphs[$i][1]) ? $paragraphs[$i][1] : ''));
         }
-        $response = sb_open_ai_curl('embeddings', ['model' => 'text-embedding-3-small', 'input' => $paragraphs_texts]);
+        $response = sb_open_ai_curl('embeddings', ['model' => 'text-embedding-3-small', 'input' => $paragraphs_texts], 'POST', $conversation_id);
         
         // Check for errors
         if (sb_is_error($response)) {
@@ -2999,7 +3019,8 @@ function sb_open_ai_embeddings_compare($vector_1, $vector_2, $vector_1_text, $ve
 
 function sb_open_ai_embeddings_message($user_prompt, $language = false, $extra = false, $min_score = 0.2) {
     global $SB_OPEN_AI_PLAYGROUND;
-    $user_prompt_embeddings = sb_open_ai_embeddings_generate($user_prompt);
+    $conversation_id = sb_isset($extra, 'conversation_id');
+    $user_prompt_embeddings = sb_open_ai_embeddings_generate($user_prompt, false, $conversation_id);
     if (!empty($user_prompt_embeddings) && isset($user_prompt_embeddings[0]['embedding'])) {
         $scores = [];
         $user_prompt_embeddings = $user_prompt_embeddings[0]['embedding'];
