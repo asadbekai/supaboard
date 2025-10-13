@@ -1396,7 +1396,7 @@ function sb_open_ai_curl($url_part, $post_fields = [], $type = 'POST', $conversa
                 'token' => $admin_token
             ];
             
-            $response = sb_curl($external_endpoint_url . '/api/proxy', json_encode($middleware_request, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE), ['Content-Type: application/json'], 'POST', 30);
+            $response = sb_curl($external_endpoint_url . '/api/proxy', json_encode($middleware_request, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE), ['Content-Type: application/json'], 'POST', 120);
             
             // Handle middleware response format
             if (isset($response['success']) && $response['success']) {
@@ -1407,7 +1407,7 @@ function sb_open_ai_curl($url_part, $post_fields = [], $type = 'POST', $conversa
         } else {
             // Direct call to OpenAI (original behavior)
             $open_ai_key = sb_open_ai_key();
-            $response = sb_curl('https://api.openai.com/v1/' . $url_part, json_encode($post_fields, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE), ['Content-Type: application/json', 'Authorization: Bearer ' . $open_ai_key], $type, 30);
+            $response = sb_curl('https://api.openai.com/v1/' . $url_part, json_encode($post_fields, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE), ['Content-Type: application/json', 'Authorization: Bearer ' . $open_ai_key], $type, 120);
         }
         
         if (sb_is_debug() && isset($response['error'])) {
@@ -1780,7 +1780,29 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
         if (!$is_smart_reply && !$is_rewrite && !$is_google_search && !$is_scraping && in_array($model, ['gpt-4.1-nano', 'gpt-4.1-mini', 'gpt-4.1', 'gpt-4o-mini', 'gpt-4o', 'gpt-4', 'gpt-4-32k']) && sb_isset($settings, 'open-ai-vision')) {
             foreach ($attachments as $attachment) {
                 if (preg_match('/\.(jpe?g|png|webp|gif|bmp|tiff?)$/i', $attachment[1])) {
-                    array_push($query_messages, ['role' => 'user', 'content' => [['type' => 'image_url', 'image_url' => ['url' => $attachment[1]]]]]);
+                    // Find the last user message and combine image with it
+                    $image_added = false;
+                    for ($i = count($query_messages) - 1; $i >= 0; $i--) {
+                        if ($query_messages[$i]['role'] == 'user') {
+                            // Convert existing string content to array format
+                            $existing_content = $query_messages[$i]['content'];
+                            if (is_string($existing_content)) {
+                                $query_messages[$i]['content'] = [
+                                    ['type' => 'text', 'text' => $existing_content]
+                                ];
+                            }
+                            // Add image to the same message
+                            $query_messages[$i]['content'][] = ['type' => 'image_url', 'image_url' => ['url' => $attachment[1]]];
+                            $image_added = true;
+                            break;
+                        }
+                    }
+                    
+                    // If no user message found, create a new one with the image
+                    if (!$image_added) {
+                        array_push($query_messages, ['role' => 'user', 'content' => [['type' => 'image_url', 'image_url' => ['url' => $attachment[1]]]]]);
+                    }
+                    
                     if (isset($message['user_prompt'])) {
                         $message['user_prompt'] = str_replace($attachment[1], '', $message['user_prompt']);
                     }

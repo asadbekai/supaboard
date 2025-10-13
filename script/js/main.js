@@ -2277,6 +2277,19 @@
             if (is_user) {
                 chat_textarea.val('').css('height', '');
                 chat_editor.find('.sb-attachments').html('');
+                
+                // Clear typing indicator when sending message
+                if (this.typing_settings.timeout) {
+                    clearTimeout(this.typing_settings.timeout);
+                }
+                if (this.typing_settings.sent) {
+                    SBF.ajax({
+                        function: 'set-typing',
+                        user_id: user_id,
+                        conversation_id: -1
+                    });
+                    this.typing_settings.sent = false;
+                }
             }
             chat_editor.sbActive(false);
             if (is_return) {
@@ -5314,7 +5327,9 @@
             busy: false,
             message_queue: [],
             message_timeout: false,
-            batching_delay: 2500, // Wait 2.5 seconds to batch messages
+            openai_queue: [],
+            openai_timeout: false,
+            batching_delay: 4500, // Wait 4.5 seconds to batch messages
             user_is_typing: false,
             typing_check_timeout: false,
 
@@ -5555,8 +5570,31 @@
                         this.processBatch();
                     }, this.batching_delay);
                 } else if (this.active(true, false, true) && !$('.sb-emoji-list').html().includes('<li>' + message + '</li>')) {
-                    console.log("🔧 DEBUG: SBApps.dialogflow.message() - Calling openAI()");
-                    this.openAI(message, false, audio, attachments);
+                    console.log("🔧 DEBUG: SBApps.dialogflow.message() - Queueing OpenAI message for batching");
+                    
+                    // Add message to queue for batching
+                    this.openai_queue.push({ message: message, attachments: attachments, audio: audio, onSuccess: false });
+                    console.log("📦 [OPENAI BATCH] Message queued. Total in queue:", this.openai_queue.length);
+                    
+                    let human_takeover_active = SBApps.dialogflow.humanTakeoverActive();
+                    if (!human_takeover_active || this.typing_enabled) {
+                        this.typing();
+                    }
+                    if (this.chatbotLimit()) {
+                        return SBChat.sendMessage(bot_id, this.chatbotLimit());
+                    }
+                    SBChat.headerAgent(true);
+                    
+                    // Clear existing timeout to reset batching window
+                    if (this.openai_timeout) {
+                        clearTimeout(this.openai_timeout);
+                        console.log("⏱️ [OPENAI BATCH] Timer reset - waiting for more messages...");
+                    }
+                    
+                    // Set timeout to process batch (will check if user is still typing)
+                    this.openai_timeout = setTimeout(() => {
+                        this.processOpenAIBatch();
+                    }, this.batching_delay);
                 } else if (CHAT_SETTINGS.machinery_assistant_active) {
                     console.log("🔧 DEBUG: SBApps.dialogflow.message() - Calling machinery()");
                     console.log("🔍 [JS DEBUG] Attachments before machinery call:", attachments);
@@ -5569,6 +5607,63 @@
                     console.log("🔧 DEBUG: SBApps.dialogflow.message() - CHAT_SETTINGS.machinery_assistant_active:", CHAT_SETTINGS.machinery_assistant_active);
                     console.log("🔧 DEBUG: SBApps.dialogflow.message() - Full CHAT_SETTINGS object:", CHAT_SETTINGS);
                 }
+            },
+
+            // Process batched OpenAI messages when ready
+            processOpenAIBatch: function() {
+                console.log("🚀 [OPENAI BATCH] Checking if ready to process...");
+                console.log("📝 [OPENAI BATCH] User is typing:", this.user_is_typing);
+                console.log("📦 [OPENAI BATCH] Queue length:", this.openai_queue.length);
+                
+                // If user is still typing, wait and check again
+                if (this.user_is_typing) {
+                    console.log("⏳ [OPENAI BATCH] User still typing, waiting 1 second...");
+                    this.openai_timeout = setTimeout(() => this.processOpenAIBatch(), 1000);
+                    return;
+                }
+                
+                // If no messages queued, nothing to do
+                if (this.openai_queue.length === 0) {
+                    console.log("✅ [OPENAI BATCH] No messages in queue");
+                    this.openai_timeout = false;
+                    return;
+                }
+                
+                console.log("🚀 [OPENAI BATCH] Processing", this.openai_queue.length, "queued message(s)");
+                
+                // Combine all queued messages
+                let combined_messages = [];
+                let all_attachments = [];
+                let last_audio = false;
+                let last_onSuccess = false;
+                
+                for (let i = 0; i < this.openai_queue.length; i++) {
+                    let item = this.openai_queue[i];
+                    if (item.message) {
+                        combined_messages.push(item.message);
+                    }
+                    if (item.attachments && item.attachments.length > 0) {
+                        all_attachments = all_attachments.concat(item.attachments);
+                    }
+                    if (item.audio) {
+                        last_audio = item.audio;
+                    }
+                    if (item.onSuccess) {
+                        last_onSuccess = item.onSuccess;
+                    }
+                }
+                
+                // Combine messages into one
+                let combined_message = combined_messages.join(' ');
+                console.log("💬 [OPENAI BATCH] Combined message:", combined_message);
+                console.log("📎 [OPENAI BATCH] Total attachments:", all_attachments.length);
+                
+                // Clear queue
+                this.openai_queue = [];
+                this.openai_timeout = false;
+                
+                // Process combined message
+                this.openAI(combined_message, last_onSuccess, last_audio, all_attachments);
             },
 
             openAI: function (message, onSuccess = false, audio = false, attachments = []) {
@@ -6532,7 +6627,7 @@
             let value = $(textarea).val().trim();
             
             // Set typing flag if there's text in the textarea and messages are queued
-            if (value && (SBApps.dialogflow.message_queue.length > 0 || SBApps.dialogflow.machinery_queue.length > 0)) {
+            if (value && (SBApps.dialogflow.message_queue.length > 0 || SBApps.dialogflow.machinery_queue.length > 0 || SBApps.dialogflow.openai_queue.length > 0)) {
                 SBApps.dialogflow.user_is_typing = true;
                 console.log("✍️ [TYPING] User is typing, delaying batch processing...");
                 
