@@ -5355,14 +5355,20 @@
                 
                 console.log("🚀 [BATCH] Processing", this.message_queue.length, "queued message(s)");
                 
-                // Combine all queued messages
+                // Save the current queue and immediately clear it for new messages
+                let queue_to_process = this.message_queue.slice(); // Create a copy of the array
+                this.message_queue = [];
+                this.message_timeout = false;
+                console.log("✅ [BATCH] Queue saved for processing and cleared for new messages");
+                
+                // Combine all queued messages from the saved queue
                 let combined_messages = [];
                 let all_attachments = [];
                 let last_audio = false;
                 let last_parameters = false;
                 
-                for (let i = 0; i < this.message_queue.length; i++) {
-                    let item = this.message_queue[i];
+                for (let i = 0; i < queue_to_process.length; i++) {
+                    let item = queue_to_process[i];
                     if (item.message) {
                         combined_messages.push(item.message);
                     }
@@ -5380,10 +5386,6 @@
                 let combined_message = combined_messages.join(' ');
                 console.log("💬 [BATCH] Combined message:", combined_message);
                 console.log("📎 [BATCH] Total attachments:", all_attachments.length);
-                
-                // Clear the queue
-                this.message_queue = [];
-                this.message_timeout = false;
                 
                 // Send the combined message after bot delay
                 setTimeout(() => {
@@ -5631,14 +5633,20 @@
                 
                 console.log("🚀 [OPENAI BATCH] Processing", this.openai_queue.length, "queued message(s)");
                 
-                // Combine all queued messages
+                // Save the current queue and immediately clear it for new messages
+                let queue_to_process = this.openai_queue.slice(); // Create a copy of the array
+                this.openai_queue = [];
+                this.openai_timeout = false;
+                console.log("✅ [OPENAI BATCH] Queue saved for processing and cleared for new messages");
+                
+                // Combine all queued messages from the saved queue
                 let combined_messages = [];
                 let all_attachments = [];
                 let last_audio = false;
                 let last_onSuccess = false;
                 
-                for (let i = 0; i < this.openai_queue.length; i++) {
-                    let item = this.openai_queue[i];
+                for (let i = 0; i < queue_to_process.length; i++) {
+                    let item = queue_to_process[i];
                     if (item.message) {
                         combined_messages.push(item.message);
                     }
@@ -5657,10 +5665,6 @@
                 let combined_message = combined_messages.join(' ');
                 console.log("💬 [OPENAI BATCH] Combined message:", combined_message);
                 console.log("📎 [OPENAI BATCH] Total attachments:", all_attachments.length);
-                
-                // Clear queue
-                this.openai_queue = [];
-                this.openai_timeout = false;
                 
                 // Process combined message
                 this.openAI(combined_message, last_onSuccess, last_audio, all_attachments);
@@ -5757,14 +5761,20 @@
                 
                 console.log("🚀 [MACHINERY BATCH] Processing", this.machinery_queue.length, "queued message(s)");
                 
-                // Combine all queued messages
+                // Save the current queue and immediately clear it for new messages
+                let queue_to_process = this.machinery_queue.slice(); // Create a copy of the array
+                this.machinery_queue = [];
+                this.machinery_timeout = false;
+                console.log("✅ [MACHINERY BATCH] Queue saved for processing and cleared for new messages");
+                
+                // Combine all queued messages from the saved queue
                 let combined_messages = [];
                 let all_attachments = [];
                 let last_audio = false;
                 let last_onSuccess = false;
                 
-                for (let i = 0; i < this.machinery_queue.length; i++) {
-                    let item = this.machinery_queue[i];
+                for (let i = 0; i < queue_to_process.length; i++) {
+                    let item = queue_to_process[i];
                     if (item.message) {
                         combined_messages.push(item.message);
                     }
@@ -5782,10 +5792,6 @@
                 let combined_message = combined_messages.join(' ');
                 console.log("💬 [MACHINERY BATCH] Combined message:", combined_message);
                 console.log("📎 [MACHINERY BATCH] Total attachments:", all_attachments.length);
-                
-                // Clear the queue
-                this.machinery_queue = [];
-                this.machinery_timeout = false;
                 
                 setTimeout(() => {
                     // Voice messages have already been transcribed server-side in sb_send_message()
