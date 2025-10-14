@@ -51,7 +51,7 @@ if (isset($_FILES['file'])) {
                 error_log("🖼️ [UPLOAD DEBUG] Image detected: {$file_name}, extension: {$extension}");
                 array_push($response, getimagesize($path));
                 
-                // Use MinIO for image uploads if available
+                // Use MinIO for image uploads if available (as backup/mirror, not primary)
                 $minio_upload_path = dirname(dirname(__DIR__)) . '/account/minio-upload.php';
                 if (file_exists($minio_upload_path)) {
                     error_log("🔗 [UPLOAD DEBUG] MinIO upload file found at: {$minio_upload_path}");
@@ -59,16 +59,16 @@ if (isset($_FILES['file'])) {
                     // Include MinIO upload function
                     include_once($minio_upload_path);
                     
-                    // Try to upload to MinIO
+                    // Try to upload to MinIO as a backup (keep local file)
                     error_log("📤 [UPLOAD DEBUG] Calling upload_to_minio with file: {$path}");
                     $minio_result = upload_to_minio($path, $file_name);
                     error_log("📋 [UPLOAD DEBUG] MinIO result: " . json_encode($minio_result));
                     
                     if (isset($minio_result['success']) && $minio_result['success']) {
-                        error_log("✅ [UPLOAD DEBUG] MinIO upload successful, URL: {$minio_result['url']}");
-                        $url = $minio_result['url'];
-                        unlink($path); // Remove local file after successful MinIO upload
-                        error_log("🗑️ [UPLOAD DEBUG] Local file deleted: {$path}");
+                        error_log("✅ [UPLOAD DEBUG] MinIO upload successful (backup), URL: {$minio_result['url']}");
+                        error_log("📍 [UPLOAD DEBUG] Keeping local file as primary: {$path}");
+                        error_log("🌐 [UPLOAD DEBUG] Using local URL for display: {$url}");
+                        // Keep local file and URL - MinIO is just a backup
                     } else {
                         error_log("❌ [UPLOAD DEBUG] MinIO upload failed, using local URL: {$url}");
                     }
