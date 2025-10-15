@@ -1800,6 +1800,21 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
         if (!$is_smart_reply && !$is_rewrite && !$is_google_search && !$is_scraping && in_array($model, ['gpt-4.1-nano', 'gpt-4.1-mini', 'gpt-4.1', 'gpt-4o-mini', 'gpt-4o', 'gpt-4', 'gpt-4-32k']) && sb_isset($settings, 'open-ai-vision')) {
             foreach ($attachments as $attachment) {
                 if (preg_match('/\.(jpe?g|png|webp|gif|bmp|tiff?)$/i', $attachment[1])) {
+                    // Convert local URLs to MinIO ngrok URLs for AI access
+                    $image_url = $attachment[1];
+                    
+                    // Check if it's a local uploads URL that needs conversion to MinIO URL
+                    if (strpos($image_url, '/uploads/') !== false || strpos($image_url, '/script/uploads/') !== false) {
+                        // Extract filename from local URL
+                        if (preg_match('/\/([^\/]+\.(jpe?g|png|webp|gif|bmp|tiff?))$/i', $image_url, $matches)) {
+                            $filename = $matches[1];
+                            // Construct MinIO ngrok URL
+                            $minio_url = 'https://aa9b12522a2e.ngrok-free.app/images-test/uploads/' . date('Y/m/d') . '/' . $filename;
+                            error_log("🔄 [AI DEBUG] Converting local image URL to MinIO for AI access");
+                            $image_url = $minio_url;
+                        }
+                    }
+                    
                     // Find the last user message and combine image with it
                     $image_added = false;
                     for ($i = count($query_messages) - 1; $i >= 0; $i--) {
@@ -1811,8 +1826,8 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
                                     ['type' => 'text', 'text' => $existing_content]
                                 ];
                             }
-                            // Add image to the same message
-                            $query_messages[$i]['content'][] = ['type' => 'image_url', 'image_url' => ['url' => $attachment[1]]];
+                            // Add image to the same message with converted URL
+                            $query_messages[$i]['content'][] = ['type' => 'image_url', 'image_url' => ['url' => $image_url]];
                             $image_added = true;
                             break;
                         }
@@ -1820,7 +1835,7 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
                     
                     // If no user message found, create a new one with the image
                     if (!$image_added) {
-                        array_push($query_messages, ['role' => 'user', 'content' => [['type' => 'image_url', 'image_url' => ['url' => $attachment[1]]]]]);
+                        array_push($query_messages, ['role' => 'user', 'content' => [['type' => 'image_url', 'image_url' => ['url' => $image_url]]]]);
                     }
                     
                     if (isset($message['user_prompt'])) {
