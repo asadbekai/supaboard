@@ -584,6 +584,58 @@ function sb_ajax_execute() {
             }
             error_log("📎 [AJAX DEBUG] Filtered attachments (voice removed): " . json_encode($filtered_attachments));
             
+            // ✅ SMART ROUTING: Check if user is responding to choice chips
+            // Route DIRECTLY without going through Machinery again (avoids loops)
+            
+            // Option 1: User clicked "Try Sapienta AI" (or old "General AI") → Route to OpenAI
+            if (stripos($message, 'sapienta ai') !== false || stripos($message, 'try sapienta') !== false ||
+                stripos($message, 'general ai') !== false || stripos($message, 'try general') !== false) {
+                $ai_choice = stripos($message, 'sapienta') !== false ? 'Sapienta AI' : 'General AI';
+                error_log("🎯 [AJAX SMART ROUTE] User selected {$ai_choice} - routing directly to OpenAI");
+                
+                // Get the original user query (the message before the choices)
+                $bot_id = sb_get_bot_id();
+                $messages_list = sb_db_get('SELECT message FROM sb_messages WHERE conversation_id = ' . sb_db_escape($conversation_id, true) . ' AND user_id != ' . $bot_id . ' ORDER BY id DESC LIMIT 3', false);
+                
+                // Find the original query (skip choice-related messages)
+                $original_query = $message; // fallback
+                foreach ($messages_list as $msg) {
+                    // Skip if message contains choice keywords
+                    if (stripos($msg['message'], 'sapienta ai') === false && 
+                        stripos($msg['message'], 'general ai') === false &&
+                        stripos($msg['message'], 'talk to real') === false &&
+                        stripos($msg['message'], 'real person') === false &&
+                        strlen($msg['message']) > 5) {
+                        $original_query = $msg['message'];
+                        break;
+                    }
+                }
+                
+                error_log("🔄 [AJAX SMART ROUTE] Original query: '{$original_query}'");
+                
+                // Call OpenAI directly with the original query
+                $response_openai = sb_open_ai_message($original_query, false, false, $conversation_id, sb_post('extra'), false, $filtered_attachments);
+                
+                if (!sb_is_error($response_openai) && $response_openai[0]) {
+                    error_log("✅ [AJAX SMART ROUTE] OpenAI provided response");
+                    return sb_json_response($response_openai);
+                } else {
+                    error_log("⚠️ [AJAX SMART ROUTE] OpenAI failed - falling back to human takeover");
+                    $human_takeover_settings = sb_dialogflow_get_human_takeover_settings();
+                    $human_takeover_response = sb_chatbot_human_takeover($conversation_id, $human_takeover_settings, $original_query);
+                    return sb_json_response($human_takeover_response);
+                }
+            }
+            
+            // Option 2: User clicked "Talk to Real Person" → Route to Human Takeover
+            if (stripos($message, 'talk to real') !== false || stripos($message, 'real person') !== false) {
+                error_log("👤 [AJAX SMART ROUTE] User selected Talk to Real Person - routing directly to human takeover");
+                
+                $human_takeover_settings = sb_dialogflow_get_human_takeover_settings();
+                $human_takeover_response = sb_chatbot_human_takeover($conversation_id, $human_takeover_settings, $message);
+                return sb_json_response($human_takeover_response);
+            }
+            
             // ✅ CASCADE LOGIC: Machinery → OpenAI → Human
             $response_machinery = sb_machinery_assistant_message($message, $conversation_id, sb_post('extra'), $filtered_attachments);
             
@@ -611,12 +663,22 @@ function sb_ajax_execute() {
                         return sb_json_response($human_takeover_response);
                     }
                     
-                    // Otherwise, try OpenAI as fallback
+                    // Check if manual mode is enabled (not auto)
+                    $is_manual_mode = !isset($human_takeover_settings['auto']) || !$human_takeover_settings['auto'];
+                    
+                    // If MANUAL MODE: Show options to user (don't cascade automatically)
+                    if ($is_manual_mode) {
+                        error_log("📋 [AJAX CASCADE] Manual mode - showing user choice between OpenAI and Human");
+                        $choice_result = sb_show_ai_or_human_choice($conversation_id);
+                        return sb_json_response($choice_result[0]);
+                    }
+                    
+                    // If AUTO MODE: Try OpenAI as fallback
                     $openai_key = sb_open_ai_key();
                     
                     // If OpenAI is active (has API key), try it as fallback before human takeover
                     if ($openai_key && $conversation_id) {
-                        error_log("⚠️ [AJAX CASCADE] Machinery returned low quality - trying OpenAI fallback");
+                        error_log("⚠️ [AJAX CASCADE] Auto mode - Machinery returned low quality, trying OpenAI fallback");
                         $response_openai = sb_open_ai_message($message, false, false, $conversation_id, sb_post('extra'), false, $filtered_attachments);
                         
                         if (!sb_is_error($response_openai) && $response_openai[0] && $response_openai[1] != 'sb-human-takeover') {

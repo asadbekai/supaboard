@@ -421,9 +421,9 @@ function sb_dialogflow_message($conversation_id = false, $message = '', $token =
                     error_log("🤖💬 [CHOICE HANDLER] User responded to choice: '{$message}'");
                     
                     // Check which option user selected
-                    if (stripos($message, 'general ai') !== false || stripos($message, 'try general') !== false) {
-                        // User chose to try OpenAI
-                        error_log("✅ [CHOICE HANDLER] User selected: OpenAI");
+                    if (stripos($message, 'sapienta ai') !== false || stripos($message, 'try sapienta') !== false) {
+                        // User chose to try Sapienta AI (OpenAI)
+                        error_log("✅ [CHOICE HANDLER] User selected: Sapienta AI (OpenAI)");
                         
                         // Retrieve the original user query (the message before the choice)
                         $messages_list = sb_db_get('SELECT message FROM sb_messages WHERE conversation_id = ' . sb_db_escape($conversation_id, true) . ' AND user_id != ' . $bot_id . ' ORDER BY id DESC LIMIT 2', false);
@@ -1136,15 +1136,15 @@ function sb_dialogflow_get_human_takeover_settings() {
 }
 
 function sb_show_ai_or_human_choice($conversation_id) {
-    // Show user a choice between OpenAI (general AI) or Real Person
+    // Show user a choice between OpenAI (Sapienta AI) or Real Person
     $message = 'The specialized assistant is unavailable. Would you like to:';
-    $options = 'Try General AI,Talk to Real Person';
+    $options = 'Try Sapienta AI,Talk to Real Person';
     
     $choice_message = '[chips id="sb-ai-or-human-choice" options="' . $options . '" message="' . $message . '"]';
     $message_id = sb_send_message(sb_get_bot_id(), $conversation_id, $choice_message)['id'];
     
     if (sb_is_debug()) {
-        error_log("🤖💬 [CHOICE] Showing OpenAI or Human choice to user");
+        error_log("🤖💬 [CHOICE] Showing Sapienta AI or Human choice to user");
     }
     
     return [[['message' => $choice_message, 'attachments' => [], 'payload' => false, 'id' => $message_id]], 'sb-ai-or-human-choice'];
@@ -1912,12 +1912,26 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
                     
                     // Check if it's a local uploads URL that needs conversion to MinIO URL
                     if (strpos($image_url, '/uploads/') !== false || strpos($image_url, '/script/uploads/') !== false) {
-                        // Extract filename from local URL
-                        if (preg_match('/\/([^\/]+\.(jpe?g|png|webp|gif|bmp|tiff?))$/i', $image_url, $matches)) {
-                            $filename = $matches[1];
+                        // Extract the date folder and filename from the path
+                        if (preg_match('/\/uploads\/([^\/]+)\/([^\/]+\.(jpe?g|png|webp|gif|bmp|tiff?))$/i', $image_url, $matches)) {
+                            $date_folder = $matches[1];  // e.g., "16-10-25"
+                            $filename = $matches[2];      // e.g., "image.jpg"
+                            
+                            // Convert date format from DD-MM-YY to YYYY/MM/DD
+                            if (preg_match('/^(\d{2})-(\d{2})-(\d{2})$/', $date_folder, $date_parts)) {
+                                $day = $date_parts[1];
+                                $month = $date_parts[2];
+                                $year = '20' . $date_parts[3];  // Assume 20xx for 2-digit year
+                                $minio_date_path = $year . '/' . $month . '/' . $day;
+                            } else {
+                                // Fallback to current date if parsing fails
+                                $minio_date_path = date('Y/m/d');
+                            }
+                            
                             // Construct MinIO ngrok URL
-                            $minio_url = 'https://aa9b12522a2e.ngrok-free.app/images-test/uploads/' . date('Y/m/d') . '/' . $filename;
-                            error_log("🔄 [AI DEBUG] Converting local image URL to MinIO for AI access");
+                            $minio_url = 'https://aa9b12522a2e.ngrok-free.app/images-test/uploads/' . $minio_date_path . '/' . $filename;
+                            error_log("🔄 [OPENAI DEBUG] Converting local image URL to MinIO for AI access");
+                            error_log("   Date folder: {$date_folder} → MinIO path: {$minio_date_path}");
                             $image_url = $minio_url;
                         }
                     }
@@ -2292,7 +2306,11 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
         }
         $human_request = $response == 'sb-human-takeover';
         $human_takeover = !$is_embeddings && !$dialogflow_active && $human_takeover_active && ($human_request || ($unknow_answer && ((strlen($message) > 3 && strpos($message, ' ')) || strlen($message) > 10)));
-        if ($human_takeover && $conversation_id) {
+        
+        // ✅ Check if human takeover should be suppressed (user already chose AI from choice chips)
+        $suppress_takeover = sb_isset($extra, 'suppress_human_takeover');
+        
+        if ($human_takeover && $conversation_id && !$suppress_takeover) {
             if (!$is_human_takeover) {
                 if (sb_isset($extra, 'messaging-app') == 'em') {
                     return [true, sb_dialogflow_human_takeover($conversation_id), $token, true];
@@ -4908,6 +4926,36 @@ function sb_machinery_assistant_message($message, $conversation_id = false, $ext
     $image_url = null;
     if (!empty($image_urls)) {
         $image_url = $image_urls[0]; // Take first image only as API supports single image
+        
+        // Convert local URLs to MinIO ngrok URLs for AI access (same as OpenAI does)
+        if (strpos($image_url, '/uploads/') !== false || strpos($image_url, '/script/uploads/') !== false) {
+            // Extract the date folder and filename from the path
+            // Format: /uploads/16-10-25/filename.jpg or /script/uploads/16-10-25/filename.jpg
+            if (preg_match('/\/uploads\/([^\/]+)\/([^\/]+\.(jpe?g|png|webp|gif|bmp|tiff?))$/i', $image_url, $matches)) {
+                $date_folder = $matches[1];  // e.g., "16-10-25"
+                $filename = $matches[2];      // e.g., "image.jpg"
+                
+                // Convert date format from DD-MM-YY to YYYY/MM/DD
+                if (preg_match('/^(\d{2})-(\d{2})-(\d{2})$/', $date_folder, $date_parts)) {
+                    $day = $date_parts[1];
+                    $month = $date_parts[2];
+                    $year = '20' . $date_parts[3];  // Assume 20xx for 2-digit year
+                    $minio_date_path = $year . '/' . $month . '/' . $day;
+                } else {
+                    // Fallback to current date if parsing fails
+                    $minio_date_path = date('Y/m/d');
+                }
+                
+                // Construct MinIO ngrok URL
+                $minio_url = 'https://aa9b12522a2e.ngrok-free.app/images-test/uploads/' . $minio_date_path . '/' . $filename;
+                error_log("🔄 [MACHINERY ASSISTANT] Converting local image URL to MinIO ngrok for AI access");
+                error_log("   Original: {$image_url}");
+                error_log("   Date folder: {$date_folder} → MinIO path: {$minio_date_path}");
+                error_log("   MinIO: {$minio_url}");
+                $image_url = $minio_url;
+            }
+        }
+        
         error_log("🖼️ [MACHINERY ASSISTANT] Sending image URL to AI: {$image_url}");
     }
     

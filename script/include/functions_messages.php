@@ -1446,10 +1446,95 @@ function sb_messaging_platforms_functions($conversation_id, $message, $attachmen
         }
     }
 
+    // ✅ DUPLICATE PREVENTION: Check if bot recently answered (within last 15 seconds)
+    // This prevents duplicate AI responses when user sends image + follow-up question quickly
+    if (!$skip_chatbot && ($dialogflow_active || $open_ai_active || $machinery_assistant_active)) {
+        $bot_id = sb_get_bot_id();
+        $recent_bot_messages = sb_db_get('SELECT id, creation_time FROM sb_messages WHERE conversation_id = ' . sb_db_escape($conversation_id, true) . ' AND user_id = ' . $bot_id . ' ORDER BY id DESC LIMIT 1');
+        
+        if ($recent_bot_messages) {
+            $last_bot_time = strtotime($recent_bot_messages['creation_time']);
+            $time_since_bot_response = time() - $last_bot_time;
+            
+            // If bot answered within 15 seconds AND current message is a generic follow-up question
+            if ($time_since_bot_response < 15) {
+                // ✅ NEVER skip choice chip selections (Try Sapienta AI, Talk to Real Person, etc)
+                $is_choice_selection = (stripos($message, 'sapienta ai') !== false || 
+                                       stripos($message, 'try sapienta') !== false ||
+                                       stripos($message, 'general ai') !== false || 
+                                       stripos($message, 'try general') !== false ||
+                                       stripos($message, 'talk to real') !== false ||
+                                       stripos($message, 'real person') !== false);
+                
+                $is_generic_followup = preg_match('/(what|tell|explain|describe|analyze|show|say).*(this|that|picture|image|it)/i', $message) !== false;
+                
+                // Check for NEW attachments (exclude voice messages which are just the transcribed text)
+                $has_new_content = false;
+                foreach ($attachments as $att) {
+                    // Ignore voice message attachments (they're already transcribed into message text)
+                    if (strpos($att[0], 'voice_message') === false) {
+                        $has_new_content = true;
+                        break;
+                    }
+                }
+                
+                if ($is_generic_followup && !$has_new_content && !$is_choice_selection) {
+                    error_log("🚫 [DUPLICATE PREVENTION] Bot answered {$time_since_bot_response}s ago, skipping generic follow-up: '{$message}'");
+                    error_log("💡 [DUPLICATE PREVENTION] User likely asking about previous image/response - no need to re-query AI");
+                    
+                    // Skip chatbot processing for this message
+                    $skip_chatbot = true;
+                }
+            }
+        }
+        
+        // ✅ RACE CONDITION PREVENTION: Check if AI is currently processing this conversation
+        // This prevents duplicate responses when image + voice follow-up are sent in quick succession
+        if (!$skip_chatbot) {
+            $ai_in_progress = sb_get_external_setting('ai_processing_' . $conversation_id);
+            
+            if ($ai_in_progress) {
+                $time_since_ai_started = time() - intval($ai_in_progress);
+                
+                // Clear stale flags (older than 30 seconds - likely from crashed processes)
+                if ($time_since_ai_started > 30) {
+                    sb_db_query('DELETE FROM sb_settings WHERE name = "' . sb_db_escape('ai_processing_' . $conversation_id) . '"');
+                } 
+                // If AI started within last 10 seconds AND current message is a generic follow-up
+                else if ($time_since_ai_started < 10) {
+                    $is_generic_followup = preg_match('/(what|tell|explain|describe|analyze|show|say).*(this|that|picture|image|it)/i', $message) !== false;
+                    
+                    // Check for NEW attachments (exclude voice messages)
+                    $has_new_content = false;
+                    foreach ($attachments as $att) {
+                        if (strpos($att[0], 'voice_message') === false) {
+                            $has_new_content = true;
+                            break;
+                        }
+                    }
+                    
+                    if ($is_generic_followup && !$has_new_content) {
+                        error_log("🚫 [RACE PREVENTION] AI processing started {$time_since_ai_started}s ago, skipping duplicate follow-up: '{$message}'");
+                        error_log("💡 [RACE PREVENTION] Concurrent batch detected - user likely asking about same image");
+                        
+                        // Skip chatbot processing for this message
+                        $skip_chatbot = true;
+                    }
+                }
+            }
+        }
+    }
+    
     // Dialogflow and OpenAI
     if (($dialogflow_active || $open_ai_active || $machinery_assistant_active) && !sb_get_setting(($source_name == 'ig' ? 'fb' : $source_name) . '-disable-chatbot')) {
         $bot_messages = false;
         $response = false;
+        
+        // ✅ RACE PREVENTION: If chatbot was skipped, clear any existing processing flag
+        if ($skip_chatbot && sb_get_external_setting('ai_processing_' . $conversation_id)) {
+            sb_db_query('DELETE FROM sb_settings WHERE name = "' . sb_db_escape('ai_processing_' . $conversation_id) . '"');
+        }
+        
         if (!$skip_chatbot && (!sb_get_setting('dialogflow-timetable') || !sb_office_hours())) {
             error_log("🤖 [BOT TRIGGER DEBUG] Bot triggered with message: '{$message}'");
             error_log("🤖 [BOT TRIGGER DEBUG] Attachments at bot trigger: " . json_encode($attachments));
@@ -1471,21 +1556,94 @@ function sb_messaging_platforms_functions($conversation_id, $message, $attachmen
             } else {
                 error_log("✅ [BOT TRIGGER DEBUG] Message has text, skipping voice message check");
             }
+            
+            // ✅ RACE PREVENTION: Mark AI processing as started
+            sb_save_external_setting('ai_processing_' . $conversation_id, time());
+            
             if ($dialogflow_active) {
                 $response = sb_dialogflow_message($conversation_id, $message, -1, [sb_get_user_language($user_id)], $attachments, '', false, false, false, $voice_message);
                 $messages = sb_isset($response, 'messages', []);
                 $human_takeover = isset($response['human_takeover']);
             } else if ($machinery_assistant_active) {
                 error_log("🔧 DEBUG: Provider Chosen - MACHINERY ASSISTANT");
-                // Machinery Assistant - Standalone branch
-                error_log("🔧 MACHINERY ASSISTANT: Standalone branch executing");
-                error_log("🔧 MACHINERY ASSISTANT: Attachments available in scope: " . json_encode($attachments));
-                error_log("🔧 MACHINERY ASSISTANT: About to call sb_machinery_assistant_message with attachments");
-                $response_machinery = sb_machinery_assistant_message($message, $conversation_id, ['messaging-app' => $source_name], $attachments);
-                error_log("🔧 MACHINERY ASSISTANT: Response = " . json_encode($response_machinery));
-                if ($response_machinery[0]) {
-                    $messages = [['message' => $response_machinery[1]]];
-                    $human_takeover = !empty($response_machinery[3]);
+                
+                // ✅ SMART ROUTING: Check if user clicked "Try Sapienta AI" from choice chips
+                error_log("🔍 [SMART ROUTE DEBUG] Checking message: '{$message}'");
+                $is_sapienta_choice = (stripos($message, 'sapienta ai') !== false || stripos($message, 'try sapienta') !== false ||
+                                      stripos($message, 'general ai') !== false || stripos($message, 'try general') !== false);
+                error_log("🔍 [SMART ROUTE DEBUG] is_sapienta_choice: " . ($is_sapienta_choice ? 'TRUE' : 'FALSE'));
+                
+                if ($is_sapienta_choice) {
+                    error_log("🎯 [SMART ROUTE] User selected Sapienta AI - routing directly to OpenAI");
+                    
+                    // Get original query from conversation history (skip choice-related messages)
+                    $bot_id = sb_get_bot_id();
+                    $messages_list = sb_db_get('SELECT message FROM sb_messages WHERE conversation_id = ' . sb_db_escape($conversation_id, true) . ' AND user_id != ' . $bot_id . ' ORDER BY id DESC LIMIT 5', false);
+                    
+                    $original_query = 'Please help me with the previous question';  // fallback
+                    foreach ($messages_list as $msg) {
+                        $msg_text = $msg['message'];
+                        // Skip choice-related messages
+                        if (stripos($msg_text, 'sapienta ai') === false && 
+                            stripos($msg_text, 'general ai') === false &&
+                            stripos($msg_text, 'talk to real') === false &&
+                            stripos($msg_text, 'real person') === false &&
+                            strlen($msg_text) > 5) {
+                            $original_query = $msg_text;
+                            break;
+                        }
+                    }
+                    
+                    error_log("🔄 [SMART ROUTE] Original query: '{$original_query}'");
+                    
+                    // Call OpenAI directly (suppress human takeover - user already chose AI)
+                    $response_open_ai = sb_open_ai_message($original_query, false, false, $conversation_id, ['messaging-app' => $source_name, 'suppress_human_takeover' => true], false, $attachments);
+                    if ($response_open_ai[0]) {
+                        $messages = is_string($response_open_ai[1]) ? [['message' => $response_open_ai[1], 'attachments' => sb_isset($response_open_ai, 6)]] : (isset($response_open_ai[1]['message']) ? [$response_open_ai[1]] : sb_isset($response_open_ai[1], 'messages', is_array($response_open_ai[1]) ? $response_open_ai[1] : []));
+                        
+                        // ✅ User explicitly chose "Try Sapienta AI" - show response even if not perfect
+                        // Don't trigger human takeover confirmation chips (user already made their choice)
+                        $human_takeover = false;
+                        error_log("✅ [SMART ROUTE] OpenAI provided response (human takeover suppressed - user chose AI)");
+                    } else {
+                        error_log("⚠️ [SMART ROUTE] OpenAI failed - falling back to human takeover");
+                        $human_takeover = true;
+                    }
+                } else {
+                    // Normal Machinery processing
+                    error_log("🔧 MACHINERY ASSISTANT: Standalone branch executing");
+                    error_log("🔧 MACHINERY ASSISTANT: Attachments available in scope: " . json_encode($attachments));
+                    error_log("🔧 MACHINERY ASSISTANT: About to call sb_machinery_assistant_message with attachments");
+                    $response_machinery = sb_machinery_assistant_message($message, $conversation_id, ['messaging-app' => $source_name], $attachments);
+                    error_log("🔧 MACHINERY ASSISTANT: Response = " . json_encode($response_machinery));
+                    
+                    if ($response_machinery[0]) {
+                        // Check for special fallback flag
+                        if ($response_machinery[1] == 'sb-machinery-fallback') {
+                            error_log("⚠️ [MACHINERY FALLBACK] API failed - showing user choice between OpenAI and Human");
+                            // Show choice chips to user
+                            $choice_result = sb_show_ai_or_human_choice($conversation_id);
+                            $messages = $choice_result[0];
+                        } else if ($response_machinery[1] == 'sb-human-takeover') {
+                            error_log("⚠️ [MACHINERY LOW QUALITY] Triggering human takeover options");
+                            // Check if manual or auto mode
+                            $human_takeover_settings = sb_dialogflow_get_human_takeover_settings();
+                            $is_manual_mode = !isset($human_takeover_settings['auto']) || !$human_takeover_settings['auto'];
+                            
+                            if ($is_manual_mode) {
+                                // Show choice chips
+                                $choice_result = sb_show_ai_or_human_choice($conversation_id);
+                                $messages = $choice_result[0];
+                            } else {
+                                // Auto mode - set human_takeover flag
+                                $human_takeover = true;
+                            }
+                        } else {
+                            // Normal response
+                            $messages = [['message' => $response_machinery[1]]];
+                            $human_takeover = !empty($response_machinery[3]);
+                        }
+                    }
                 }
             } else {
                 $response_open_ai = sb_open_ai_message($message, false, false, $conversation_id, ['messaging-app' => $source_name], $voice_message, $attachments);
@@ -1564,6 +1722,10 @@ function sb_messaging_platforms_functions($conversation_id, $message, $attachmen
     if ($slack) {
         sb_send_slack_message($slack[0], $slack[1], $slack[2], $message, $attachments, $conversation_id);
     }
+    
+    // ✅ RACE PREVENTION: Clear AI processing flag after completion
+    sb_db_query('DELETE FROM sb_settings WHERE name = "' . sb_db_escape('ai_processing_' . $conversation_id) . '"');
+    
     return $human_takeover ? 'human_takeover' : true;
 }
 

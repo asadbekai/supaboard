@@ -1524,6 +1524,24 @@ function sb_download_file($url, $file_name = false, $mime = false, $header = [],
             return sb_download_file($url, $file_name, $mime, $header, $recursion + 1);
         }
         $url = sb_upload_path(true) . '/' . $date . '/' . $file_name;
+        
+        // Upload images to MinIO (for ngrok access by AI)
+        // Re-extract extension AFTER file name has been finalized (MIME logic may have added it)
+        $extension = pathinfo($file_name, PATHINFO_EXTENSION);
+        if (in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'])) {
+            $minio_upload_path = dirname(dirname(__DIR__)) . '/account/minio-upload.php';
+            if (file_exists($minio_upload_path)) {
+                error_log("🔗 [MINIO] Uploading WhatsApp image to MinIO: {$file_name}");
+                include_once($minio_upload_path);
+                $minio_result = upload_to_minio($path_2, $file_name);
+                if (isset($minio_result['success']) && $minio_result['success']) {
+                    error_log("✅ [MINIO] Upload successful for {$file_name}");
+                } else {
+                    error_log("❌ [MINIO] Upload failed: " . json_encode($minio_result));
+                }
+            }
+        }
+        
         if (!$return_path && (sb_get_multi_setting('amazon-s3', 'amazon-s3-active') || defined('SB_CLOUD_AWS_S3'))) {
             $url_aws = sb_aws_s3($path_2);
             if (strpos($url_aws, 'http') === 0) {

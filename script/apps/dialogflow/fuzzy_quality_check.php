@@ -45,14 +45,52 @@ function sb_ai_response_quality_check($message, $user_message = '') {
     // Factor 0: User explicitly requested human help but AI refused (CRITICAL: -90 points)
     // This is the WORST case - user wants human, AI says "I can't do that"
     $ai_refuses_human_request = [
+        // Transfer/Forward/Connect refusals
         'i am not able to forward', 'i cannot forward', 'i can\'t forward',
         'i am not able to connect', 'i cannot connect you', 'i can\'t connect',
         'i am not able to transfer', 'i cannot transfer', 'i can\'t transfer',
         'not able to forward you', 'unable to forward you', 'unable to connect you',
+        'unable to transfer you', 'not able to transfer you',
+        
+        // Capability/Ability refusals
         'i do not have the ability to forward', 'i do not have the capability to connect',
+        'i do not have the capability to transfer', 'do not have the capability to transfer',
+        'i do not have the ability to transfer', 'do not have the ability to transfer',
+        'i do not have the ability to connect', 'do not have the ability to connect',
+        'don\'t have the ability to transfer', 'don\'t have the capability to transfer',
+        'don\'t have the ability to connect', 'don\'t have the capability to connect',
+        
+        // AI identity statements (refusing because "I'm just AI")
         'my capabilities are limited', 'i am just an ai', 'i\'m just a bot',
+        'i am a virtual assistant and do not have', 'i\'m a virtual assistant and do not have',
+        'i am an ai assistant', 'i\'m an ai assistant',
+        'as an ai, i cannot', 'as an ai i cannot', 'as a virtual assistant',
+        'as a chatbot', 'i am only a chatbot',
+        
+        // Direct connection refusals
         'cannot connect you with human', 'cannot connect you to human',
-        'cannot forward you to', 'can\'t connect you with'
+        'cannot connect you with agent', 'cannot connect you to agent',
+        'cannot connect you with a human', 'cannot connect you to a human',
+        'cannot forward you to', 'can\'t connect you with', 'can\'t connect you to',
+        'cannot transfer you to', 'can\'t transfer you to',
+        
+        // Redirecting to other channels
+        'please contact your service provider', 'contact your service provider',
+        'please use your company\'s official support', 'use your company\'s official support',
+        'please contact support directly', 'contact support directly',
+        'please call the support team', 'please reach out to support',
+        'you will need to contact', 'you\'ll need to contact',
+        
+        // Access/Permission limitations
+        'i do not have access to', 'i don\'t have access to',
+        'i do not have the permission', 'i don\'t have permission',
+        'not authorized to', 'not permitted to',
+        
+        // Scope limitations
+        'outside of my scope', 'beyond my capabilities', 'outside my capabilities',
+        'that\'s beyond what i can', 'this is beyond what i can',
+        'i\'m unable to assist with that', 'unable to assist with that request',
+        'i cannot assist with that', 'i can\'t assist with that'
     ];
     
     // Check if this is a response refusing to connect user to human
@@ -66,18 +104,109 @@ function sb_ai_response_quality_check($message, $user_message = '') {
     
     // Factor 1: Exact "I don't know" phrases (highest weight: -50 points)
     $unknow_phrases = [
+        // Direct "I don't know" statements
         'i don\'t know', 'i do not know', 'don\'t know', 'do not know',
+        'i\'m not sure', 'i am not sure', 'not sure about',
+        'i don\'t have that information', 'i do not have that information',
+        'don\'t have that information', 'do not have that information',
+        
+        // Cannot help/assist
         'i can\'t help', 'i cannot help', 'unable to assist',
+        'i can\'t help you with', 'i cannot help you with',
+        'unable to help with', 'unable to help you',
+        'i\'m unable to help', 'i am unable to help',
+        
+        // Don't have information
         'i don\'t have', 'i do not have', 'no information',
+        'don\'t have information', 'do not have information',
+        'no information available', 'information is not available',
+        'not available in my', 'not in my knowledge',
+        
+        // Cannot provide
         'not included in', 'cannot provide', 'can\'t provide',
+        'unable to provide', 'not able to provide',
+        'i cannot provide that', 'i can\'t provide that',
+        'cannot give you', 'can\'t give you',
+        
+        // Apologetic refusals
         'sorry, i don\'t', 'sorry, i cannot', 'unfortunately, i don\'t',
-        'sorry, i can\'t', 'i\'m not sure', 'i am not sure'
+        'sorry, i can\'t', 'unfortunately, i cannot', 'unfortunately, i can\'t',
+        'i apologize, but i don\'t', 'i apologize, but i cannot',
+        'i\'m sorry, but i don\'t', 'i\'m sorry, but i cannot',
+        
+        // Lack of access/data
+        'don\'t have access to', 'do not have access to',
+        'no access to that', 'don\'t have that data',
+        'that data is not', 'this information is not',
+        
+        // Out of scope
+        'not within my knowledge', 'outside my knowledge',
+        'not part of my training', 'wasn\'t trained on'
     ];
     
     foreach ($unknow_phrases as $phrase) {
         if (strpos($message_lower, $phrase) !== false) {
             $score -= 50;
             $reasons[] = 'contains_unknow_phrase';
+            break;
+        }
+    }
+    
+    // Factor 1.5: AI cannot understand user's message (high weight: -51 points)
+    // When AI says "your message isn't clear" or "I don't understand what you're asking"
+    $cannot_understand_user = [
+        // GENERAL PATTERNS - catch any variation
+        'random or unclear', 'unclear or random',
+        'random text', 'unclear text', 'unclear message',
+        'random characters', 'unclear input',
+        
+        // Message appears/looks/seems unclear
+        'appears to contain random', 'appears to contain unclear',
+        'looks like random', 'seems like random',
+        'appears unclear', 'looks unclear', 'seems unclear',
+        
+        // Contains random/unclear (any variation)
+        'contains random', 'contains unclear',
+        'message contains random', 'message contains unclear',
+        'your message contains random', 'your message contains unclear',
+        'message appears', 'message looks like', 'message seems',
+        
+        // Message clarity issues (general)
+        'message isn\'t clear', 'message is not clear',
+        'message is unclear', 'text is unclear',
+        'not clear', 'isn\'t clear',
+        
+        // Understanding issues (general)
+        'don\'t understand your message', 'do not understand your message',
+        'can\'t understand your message', 'cannot understand your message',
+        'not sure what you\'re asking', 'not sure what you are asking',
+        'don\'t understand what you mean', 'do not understand what you mean',
+        'unclear what you\'re asking', 'unclear what you are asking',
+        
+        // Clarification requests (any form)
+        'please clarify', 'could you clarify',
+        'can you clarify', 'please rephrase',
+        'could you rephrase', 'can you rephrase',
+        'provide a clear question', 'provide clear information',
+        
+        // Trouble understanding (general)
+        'didn\'t quite understand', 'did not quite understand',
+        'having trouble understanding', 'trouble understanding',
+        
+        // Input/question issues
+        'input is unclear', 'input isn\'t clear',
+        'question is unclear', 'question isn\'t clear',
+        'request is unclear', 'request isn\'t clear',
+        
+        // Need more info (general indicators)
+        'need more information', 'need more details',
+        'need a clearer', 'need specific information'
+    ];
+    
+    foreach ($cannot_understand_user as $phrase) {
+        if (strpos($message_lower, $phrase) !== false) {
+            $score -= 51;
+            $reasons[] = 'cannot_understand_user_message';
             break;
         }
     }
@@ -191,7 +320,8 @@ function sb_ai_response_quality_check($message, $user_message = '') {
     // Check if this is a critical failure response - no bonuses should apply!
     $is_no_info_response = in_array('no_information_found', $reasons);
     $refuses_human = in_array('refuses_human_connection', $reasons);
-    $is_critical_failure = $is_no_info_response || $refuses_human;
+    $cannot_understand = in_array('cannot_understand_user_message', $reasons);
+    $is_critical_failure = $is_no_info_response || $refuses_human || $cannot_understand;
     
     // Bonus 1: Detailed response (add 10 points if >200 chars)
     // BUT NOT if it's a critical failure (detail doesn't help if you refuse to help or don't have info)
