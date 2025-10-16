@@ -1560,10 +1560,25 @@ function sb_messaging_platforms_functions($conversation_id, $message, $attachmen
             // ✅ RACE PREVENTION: Mark AI processing as started
             sb_save_external_setting('ai_processing_' . $conversation_id, time());
             
+            // ✅ CHECK USER AI PREFERENCE: Did user previously choose Sapienta AI?
+            $ai_preference = sb_get_external_setting('ai_preference_' . $conversation_id);
+            
             if ($dialogflow_active) {
                 $response = sb_dialogflow_message($conversation_id, $message, -1, [sb_get_user_language($user_id)], $attachments, '', false, false, false, $voice_message);
                 $messages = sb_isset($response, 'messages', []);
                 $human_takeover = isset($response['human_takeover']);
+            } else if ($ai_preference === 'openai' && $open_ai_active) {
+                // User previously selected "Try Sapienta AI" - honor their choice
+                error_log("🎯 [AI PREFERENCE] User prefers OpenAI - routing directly (bypassing Machinery)");
+                $response_open_ai = sb_open_ai_message($message, false, false, $conversation_id, ['messaging-app' => $source_name], false, $attachments);
+                if ($response_open_ai[0]) {
+                    $messages = is_string($response_open_ai[1]) ? [['message' => $response_open_ai[1], 'attachments' => sb_isset($response_open_ai, 6)]] : (isset($response_open_ai[1]['message']) ? [$response_open_ai[1]] : sb_isset($response_open_ai[1], 'messages', is_array($response_open_ai[1]) ? $response_open_ai[1] : []));
+                    $human_takeover = !empty($response_open_ai[3]);
+                    error_log("✅ [AI PREFERENCE] OpenAI processed user's request");
+                } else {
+                    error_log("⚠️ [AI PREFERENCE] OpenAI failed - falling back to human takeover");
+                    $human_takeover = true;
+                }
             } else if ($machinery_assistant_active) {
                 error_log("🔧 DEBUG: Provider Chosen - MACHINERY ASSISTANT");
                 
@@ -1575,6 +1590,10 @@ function sb_messaging_platforms_functions($conversation_id, $message, $attachmen
                 
                 if ($is_sapienta_choice) {
                     error_log("🎯 [SMART ROUTE] User selected Sapienta AI - routing directly to OpenAI");
+                    
+                    // ✅ SAVE USER PREFERENCE: Remember this choice for future messages
+                    sb_save_external_setting('ai_preference_' . $conversation_id, 'openai');
+                    error_log("💾 [AI PREFERENCE] Saved: User prefers OpenAI for conversation {$conversation_id}");
                     
                     // Get original query from conversation history (skip choice-related messages)
                     $bot_id = sb_get_bot_id();

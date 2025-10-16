@@ -593,6 +593,10 @@ function sb_ajax_execute() {
                 $ai_choice = stripos($message, 'sapienta') !== false ? 'Sapienta AI' : 'General AI';
                 error_log("🎯 [AJAX SMART ROUTE] User selected {$ai_choice} - routing directly to OpenAI");
                 
+                // ✅ SAVE USER PREFERENCE: Remember this choice for future messages
+                sb_save_external_setting('ai_preference_' . $conversation_id, 'openai');
+                error_log("💾 [AI PREFERENCE] Saved: User prefers OpenAI for conversation {$conversation_id}");
+                
                 // Get the original user query (the message before the choices)
                 $bot_id = sb_get_bot_id();
                 $messages_list = sb_db_get('SELECT message FROM sb_messages WHERE conversation_id = ' . sb_db_escape($conversation_id, true) . ' AND user_id != ' . $bot_id . ' ORDER BY id DESC LIMIT 3', false);
@@ -636,7 +640,27 @@ function sb_ajax_execute() {
                 return sb_json_response($human_takeover_response);
             }
             
-            // ✅ CASCADE LOGIC: Machinery → OpenAI → Human
+            // ✅ CHECK USER AI PREFERENCE: Did user previously choose Sapienta AI?
+            $ai_preference = sb_get_external_setting('ai_preference_' . $conversation_id);
+            
+            if ($ai_preference === 'openai' && sb_open_ai_key()) {
+                // User previously selected "Try Sapienta AI" - honor their choice
+                error_log("🎯 [AJAX AI PREFERENCE] User prefers OpenAI - routing directly (bypassing Machinery)");
+                
+                $response_openai = sb_open_ai_message($message, false, false, $conversation_id, sb_post('extra'), false, $filtered_attachments);
+                
+                if (!sb_is_error($response_openai) && $response_openai[0]) {
+                    error_log("✅ [AJAX AI PREFERENCE] OpenAI provided response");
+                    return sb_json_response($response_openai);
+                } else {
+                    error_log("⚠️ [AJAX AI PREFERENCE] OpenAI failed - falling back to human takeover");
+                    $human_takeover_settings = sb_dialogflow_get_human_takeover_settings();
+                    $human_takeover_response = sb_chatbot_human_takeover($conversation_id, $human_takeover_settings, $message);
+                    return sb_json_response($human_takeover_response);
+                }
+            }
+            
+            // ✅ CASCADE LOGIC: Machinery → OpenAI → Human (only if no preference set)
             $response_machinery = sb_machinery_assistant_message($message, $conversation_id, sb_post('extra'), $filtered_attachments);
             
             // ✅ CRITICAL CHECK: Did user explicitly ask for human?
