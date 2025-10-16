@@ -568,6 +568,7 @@ function sb_ajax_execute() {
         case 'machinery-assistant-message':
             $message = $_POST['message'];
             $attachments = sb_post('attachments', []);
+            $conversation_id = sb_post('conversation_id');
             error_log("🔧 [AJAX DEBUG] machinery-assistant-message called");
             error_log("📝 [AJAX DEBUG] Message: " . $message);
             error_log("📎 [AJAX DEBUG] Attachments: " . json_encode($attachments));
@@ -583,7 +584,56 @@ function sb_ajax_execute() {
             }
             error_log("📎 [AJAX DEBUG] Filtered attachments (voice removed): " . json_encode($filtered_attachments));
             
-            return sb_json_response(sb_machinery_assistant_message($message, sb_post('conversation_id'), sb_post('extra'), $filtered_attachments));
+            // ✅ CASCADE LOGIC: Machinery → OpenAI → Human
+            $response_machinery = sb_machinery_assistant_message($message, $conversation_id, sb_post('extra'), $filtered_attachments);
+            
+            // ✅ CRITICAL CHECK: Did user explicitly ask for human?
+            $user_requested_human = sb_dialogflow_is_user_requesting_human($message);
+            if ($user_requested_human) {
+                error_log("🔍 [AJAX CASCADE] User explicitly requested human: '{$message}'");
+            }
+            
+            // Check if we need to cascade to OpenAI or show choice
+            if (!sb_is_error($response_machinery) && $response_machinery[0]) {
+                if ($response_machinery[1] == 'sb-machinery-fallback') {
+                    // Machinery API failed → Show choice between OpenAI or Human
+                    error_log("⚠️ [AJAX CASCADE] Machinery fallback detected - showing user choice");
+                    $choice_result = sb_show_ai_or_human_choice($conversation_id);
+                    return sb_json_response($choice_result[0]);
+                } else if ($response_machinery[1] == 'sb-human-takeover') {
+                    // Low quality response OR user requested human
+                    $human_takeover_settings = sb_dialogflow_get_human_takeover_settings();
+                    
+                    // If user explicitly requested human, bypass OpenAI and go straight to human
+                    if ($user_requested_human) {
+                        error_log("✅ [AJAX CASCADE] User requested human - bypassing OpenAI, direct to human takeover");
+                        $human_takeover_response = sb_chatbot_human_takeover($conversation_id, $human_takeover_settings, $message);
+                        return sb_json_response($human_takeover_response);
+                    }
+                    
+                    // Otherwise, try OpenAI as fallback
+                    $openai_key = sb_open_ai_key();
+                    
+                    // If OpenAI is active (has API key), try it as fallback before human takeover
+                    if ($openai_key && $conversation_id) {
+                        error_log("⚠️ [AJAX CASCADE] Machinery returned low quality - trying OpenAI fallback");
+                        $response_openai = sb_open_ai_message($message, false, false, $conversation_id, sb_post('extra'), false, $filtered_attachments);
+                        
+                        if (!sb_is_error($response_openai) && $response_openai[0] && $response_openai[1] != 'sb-human-takeover') {
+                            error_log("✅ [AJAX CASCADE] OpenAI provided fallback response");
+                            return sb_json_response($response_openai);
+                        }
+                    }
+                    
+                    // OpenAI also failed or not active → Proceed with human takeover
+                    error_log("⚠️ [AJAX CASCADE] Both AIs failed - triggering human takeover");
+                    $human_takeover_response = sb_chatbot_human_takeover($conversation_id, $human_takeover_settings, $message);
+                    return sb_json_response($human_takeover_response);
+                }
+            }
+            
+            // Normal success response from Machinery
+            return sb_json_response($response_machinery);
         case 'remove-email-cron':
             return sb_json_response(sb_remove_email_cron($_POST['conversation_id']));
         case 'envato':

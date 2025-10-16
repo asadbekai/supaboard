@@ -11,6 +11,9 @@
 
 define('SB_DIALOGFLOW', '1.5.3');
 
+// Load fuzzy logic quality checker
+require_once(__DIR__ . '/fuzzy_quality_check.php');
+
 /*
  * -----------------------------------------------------------
  * SYNC
@@ -411,6 +414,49 @@ function sb_dialogflow_message($conversation_id = false, $message = '', $token =
 
         if ($unknow_answer || $repeated_intent) {
 
+            // Check if user is responding to AI or Human choice
+            if ($conversation_id && $message_length > 4) {
+                $last_bot_message = sb_get_last_message($conversation_id, false, $bot_id);
+                if ($last_bot_message && strpos($last_bot_message['message'], 'sb-ai-or-human-choice') !== false) {
+                    error_log("🤖💬 [CHOICE HANDLER] User responded to choice: '{$message}'");
+                    
+                    // Check which option user selected
+                    if (stripos($message, 'general ai') !== false || stripos($message, 'try general') !== false) {
+                        // User chose to try OpenAI
+                        error_log("✅ [CHOICE HANDLER] User selected: OpenAI");
+                        
+                        // Retrieve the original user query (the message before the choice)
+                        $messages_list = sb_db_get('SELECT message FROM sb_messages WHERE conversation_id = ' . sb_db_escape($conversation_id, true) . ' AND user_id != ' . $bot_id . ' ORDER BY id DESC LIMIT 2', false);
+                        $original_query = count($messages_list) > 1 ? $messages_list[1]['message'] : $message;
+                        
+                        // Call OpenAI with the original query
+                        $extra_openai = [];
+                        if ($multilingual && !$multilingual_translation) {
+                            $extra_openai['language'] = $user_language ? $user_language : sb_get_user_language($user_id);
+                        }
+                        $response_open_ai = sb_open_ai_message($original_query, false, false, $conversation_id, $extra_openai, false, $attachments);
+                        if (!sb_is_error($response_open_ai) && $response_open_ai[0]) {
+                            $messages = [['text' => ['text' => [$response_open_ai[1]]]]];
+                            $response = ['dialogflow' => $response, 'openai' => $response_open_ai];
+                            $unknow_answer = false;
+                        }
+                    } else if (stripos($message, 'real person') !== false || stripos($message, 'human') !== false) {
+                        // User chose to talk to a real person
+                        error_log("✅ [CHOICE HANDLER] User selected: Real Person");
+                        
+                        // Trigger human takeover
+                        $human_takeover_settings = sb_dialogflow_get_human_takeover_settings();
+                        $human_takeover_messages = sb_dialogflow_human_takeover($conversation_id);
+                        $token_return = $token;
+                        $messages_return = [];
+                        for ($j = 0; $j < count($human_takeover_messages); $j++) {
+                            array_push($messages_return, ['message' => sb_t($human_takeover_messages[$j]['message']), 'attachments' => [], 'payload' => false, 'id' => $human_takeover_messages[$j]['id']]);
+                        }
+                        return ['token' => $token_return, 'messages' => $messages_return, 'response' => $response];
+                    }
+                }
+            }
+
             // Multilingual and translations
             if ($sb_recursion_dialogflow[4] && $multilingual_translation && !$repeated_intent) {
                 $sb_recursion_dialogflow[4] = false;
@@ -443,10 +489,18 @@ function sb_dialogflow_message($conversation_id = false, $message = '', $token =
                     error_log("🔍 [DIALOGFLOW DEBUG] Attachments at call site: " . json_encode($attachments));
                     error_log("🔍 [DIALOGFLOW DEBUG] Message: " . $message);
                     $response_machinery = sb_machinery_assistant_message($message, $conversation_id, $extra, $attachments);
-                    if (!sb_is_error($response_machinery) && $response_machinery[0] && $response_machinery[1] != 'sb-human-takeover') {
-                        $unknow_answer = false;
-                        $messages = [['text' => ['text' => [$response_machinery[1]]]]];
-                        $response = ['dialogflow' => $response, 'machinery_assistant' => $response_machinery];
+                    if (!sb_is_error($response_machinery) && $response_machinery[0]) {
+                        // Check if it's a special flag
+                        if ($response_machinery[1] == 'sb-machinery-fallback') {
+                            // Machinery API failed - show user choice between OpenAI or Human
+                            error_log("⚠️ [DIALOGFLOW] Machinery fallback detected - showing choice");
+                            $choice_result = sb_show_ai_or_human_choice($conversation_id);
+                            return ['token' => $token, 'messages' => $choice_result[0], 'response' => $response];
+                        } else if ($response_machinery[1] != 'sb-human-takeover') {
+                            $unknow_answer = false;
+                            $messages = [['text' => ['text' => [$response_machinery[1]]]]];
+                            $response = ['dialogflow' => $response, 'machinery_assistant' => $response_machinery];
+                        }
                     }
                 }
             }
@@ -597,7 +651,8 @@ function sb_dialogflow_message($conversation_id = false, $message = '', $token =
             if ($conversation_id && !$smart_reply) {
                 $is_human_takeover = sb_dialogflow_is_human_takeover($conversation_id);
                 if ($human_takeover && $unknow_answer && strlen($message) > 3 && strpos($message, ' ') && !$is_human_takeover) {
-                    $human_takeover_response = sb_chatbot_human_takeover($conversation_id, $human_takeover);
+                    // Pass the original user message to check if they explicitly requested human
+                    $human_takeover_response = sb_chatbot_human_takeover($conversation_id, $human_takeover, $message);
                     if ($human_takeover_response[1]) {
                         $response_success['human_takeover'] = true;
                     }
@@ -1039,8 +1094,15 @@ function sb_dialogflow_human_takeover($conversation_id, $auto_messages = false) 
     return $response;
 }
 
-function sb_chatbot_human_takeover($conversation_id, $human_takeover_settings) {
-    if ($human_takeover_settings['auto']) {
+function sb_chatbot_human_takeover($conversation_id, $human_takeover_settings, $user_message = false) {
+    // Check if user explicitly requested human - if so, bypass confirmation (auto takeover)
+    $user_requested_human = $user_message && sb_dialogflow_is_user_requesting_human($user_message);
+    
+    if ($human_takeover_settings['auto'] || $user_requested_human) {
+        if ($user_requested_human && sb_is_debug()) {
+            error_log("✅ [HUMAN TAKEOVER] User explicitly requested human - bypassing confirmation chips");
+        }
+        
         $human_takeover_messages = sb_dialogflow_human_takeover($conversation_id);
         $messages = [];
         for ($j = 0; $j < count($human_takeover_messages); $j++) {
@@ -1071,6 +1133,51 @@ function sb_dialogflow_is_human_takeover($conversation_id) {
 function sb_dialogflow_get_human_takeover_settings() {
     $settings = sb_get_setting('dialogflow-human-takeover');
     return ['active' => $settings['dialogflow-human-takeover-active'], 'message' => sb_t(sb_isset($settings, 'dialogflow-human-takeover-message', 'I\'m a chatbot. Do you want to get in touch with one of our agents?')), 'message_confirmation' => sb_t(sb_isset($settings, 'dialogflow-human-takeover-message-confirmation', 'Alright! We will get in touch soon!')), 'message_fallback' => sb_t(sb_isset($settings, 'dialogflow-human-takeover-message-fallback', 'An agent has already been contacted and will respond shortly.')), 'confirm' => sb_t(sb_isset($settings, 'dialogflow-human-takeover-confirm', 'Yes')), 'cancel' => sb_t(sb_isset($settings, 'dialogflow-human-takeover-cancel', 'Cancel')), 'auto' => $settings['dialogflow-human-takeover-auto'], 'disable_chatbot' => $settings['dialogflow-human-takeover-disable-chatbot']];
+}
+
+function sb_show_ai_or_human_choice($conversation_id) {
+    // Show user a choice between OpenAI (general AI) or Real Person
+    $message = 'The specialized assistant is unavailable. Would you like to:';
+    $options = 'Try General AI,Talk to Real Person';
+    
+    $choice_message = '[chips id="sb-ai-or-human-choice" options="' . $options . '" message="' . $message . '"]';
+    $message_id = sb_send_message(sb_get_bot_id(), $conversation_id, $choice_message)['id'];
+    
+    if (sb_is_debug()) {
+        error_log("🤖💬 [CHOICE] Showing OpenAI or Human choice to user");
+    }
+    
+    return [[['message' => $choice_message, 'attachments' => [], 'payload' => false, 'id' => $message_id]], 'sb-ai-or-human-choice'];
+}
+
+function sb_dialogflow_is_user_requesting_human($message) {
+    // Detect if user explicitly requested to talk to a human
+    $message_lower = strtolower(trim($message));
+    
+    $human_request_phrases = [
+        'talk to human', 'talk to a human', 'talk to real person', 'talk to a real person',
+        'speak to human', 'speak to a human', 'speak to real person', 'speak to a real person',
+        'connect me to human', 'connect me to a human', 'connect me to agent', 'connect me to an agent',
+        'transfer me to human', 'transfer me to a human', 'transfer to agent',
+        'i want to talk to human', 'i want to speak to human', 'i want to talk to a human',
+        'i need to talk to human', 'i need to speak to human', 'i need a human',
+        'get me a human', 'get me an agent', 'i want an agent', 'i need an agent',
+        'forward me to human', 'forward me to real person', 'forward me to agent',
+        'live agent', 'real agent', 'human agent', 'human support', 'live support',
+        'can i talk to someone', 'can i speak to someone', 'talk to someone real',
+        'human help', 'real person please', 'need human help'
+    ];
+    
+    foreach ($human_request_phrases as $phrase) {
+        if (strpos($message_lower, $phrase) !== false) {
+            if (sb_is_debug()) {
+                error_log("🔍 [HUMAN REQUEST] User explicitly requested human: '{$message}'");
+            }
+            return true;
+        }
+    }
+    
+    return false;
 }
 
 function sb_dialogflow_payload($payload, $conversation_id, $message = false, $extra = false) {
@@ -2132,7 +2239,24 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
             }
         }
     }
-    $unknow_answer = !sb_open_ai_is_valid($response);
+    
+    // ✅ FUZZY LOGIC: Use intelligent quality checking instead of simple validation
+    list($is_quality_response, $quality_score, $quality_reasons) = sb_ai_response_quality_check($response, sb_isset($message, 'user_prompt', $message));
+    $unknow_answer = !$is_quality_response;
+    
+    if (!$is_quality_response && sb_is_debug()) {
+        error_log("🧠 [OPENAI] Low quality response detected - Score: {$quality_score}/100");
+        error_log("🧠 [OPENAI] Quality issues: " . json_encode($quality_reasons));
+        
+        // Log whether auto or manual mode will be used
+        if ($human_takeover_active) {
+            if ($human_takeover_settings['auto']) {
+                error_log("🔄 [OPENAI] Auto mode enabled - will trigger immediate human takeover if conditions met");
+            } else {
+                error_log("💬 [OPENAI] Manual mode enabled - will show confirmation chips to user if conditions met");
+            }
+        }
+    }
 
     // Human Takeover and Google Search
     if (!$is_rewrite && !$is_scraping) {
@@ -2173,7 +2297,8 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
                 if (sb_isset($extra, 'messaging-app') == 'em') {
                     return [true, sb_dialogflow_human_takeover($conversation_id), $token, true];
                 }
-                $human_takeover = sb_chatbot_human_takeover($conversation_id, $human_takeover_settings);
+                // Pass the original user message to check if they explicitly requested human
+                $human_takeover = sb_chatbot_human_takeover($conversation_id, $human_takeover_settings, isset($message_) ? $message_ : $message);
                 return [true, $human_takeover[0], $token, $human_takeover[1]];
             }
             return [true, '', $token];
@@ -4809,24 +4934,55 @@ function sb_machinery_assistant_message($message, $conversation_id = false, $ext
     if (isset($response['prompt'])) {
         $response_text = $response['prompt'];
         
+        // ✅ FUZZY LOGIC: Check response quality
+        list($is_quality_response, $quality_score, $quality_reasons) = sb_ai_response_quality_check($response_text, $message);
+        
+        error_log("🤖 [MACHINERY] Response quality check - Score: {$quality_score}/100");
+        
+        // Check if user explicitly requested human connection
+        $user_requested_human = sb_dialogflow_is_user_requesting_human($message);
+        
+        // If quality is too low and human takeover is active, handle based on mode
+        if (!$is_quality_response && $conversation_id && $human_takeover_active) {
+            error_log("⚠️ [MACHINERY] Low quality response detected (score: {$quality_score})");
+            error_log("⚠️ [MACHINERY] Quality issues: " . json_encode($quality_reasons));
+            
+            // Check if auto mode is enabled or user explicitly requested human
+            if ($human_takeover_settings['auto'] || $user_requested_human) {
+                error_log("🔄 [MACHINERY] Auto mode or explicit human request - triggering immediate human takeover");
+            } else {
+                error_log("💬 [MACHINERY] Manual mode - will show confirmation chips to user");
+            }
+            
+            // Check if human takeover is not already active
+            if (!sb_dialogflow_is_human_takeover($conversation_id)) {
+                // Return special flag to trigger human takeover in parent function
+                // The parent function will check auto mode and show chips if manual
+                // Include user_requested_human flag in payload
+                return [true, 'sb-human-takeover', false, false, false, $client_side_payload, $attachments_response, ['quality_score' => $quality_score, 'reasons' => $quality_reasons, 'user_requested_human' => $user_requested_human, 'is_auto' => $human_takeover_settings['auto']]];
+            }
+        }
+        
         // Save message to database if conversation exists and not in special modes
         if ($conversation_id && !sb_isset($extra, 'smart_reply') && !sb_isset($extra, 'rewrite')) {
+            // Add quality score to payload for tracking
+            $payload['quality_score'] = $quality_score;
+            
             sb_send_message(sb_get_bot_id(), $conversation_id, $response_text, $attachments_response, false, $payload);
-            sb_webhooks('SBMachineryMessage', ['response' => $response_text, 'message' => $message, 'conversation_id' => $conversation_id]);
+            sb_webhooks('SBMachineryMessage', ['response' => $response_text, 'message' => $message, 'conversation_id' => $conversation_id, 'quality_score' => $quality_score, 'quality_reasons' => $quality_reasons]);
         }
         
         return [true, $response_text, false, false, false, $client_side_payload, $attachments_response, $payload];
     }
     
-    // Fallback message
-    $fallback_message = sb_get_multi_setting('machinery-assistant', 'machinery-assistant-fallback-message', 'Sorry, the technical assistant is currently unavailable.');
-    
-    // Save fallback message to database if conversation exists
-    if ($conversation_id && !sb_isset($extra, 'smart_reply') && !sb_isset($extra, 'rewrite')) {
-        sb_send_message(sb_get_bot_id(), $conversation_id, $fallback_message, $attachments_response, false, $payload);
+    // Fallback: API failed to return proper response
+    // Return special flag to trigger OpenAI or Human choice
+    if (sb_is_debug()) {
+        error_log("⚠️ [MACHINERY] API did not return 'prompt' - triggering fallback choice");
     }
     
-    return [true, $fallback_message, false, false, false, $client_side_payload, $attachments_response, $payload];
+    // Return flag to show user choice between OpenAI or Human
+    return [true, 'sb-machinery-fallback', false, false, false, $client_side_payload, $attachments_response, $payload];
 }
 
 function sb_machinery_assistant_create_chat($plant_name) {

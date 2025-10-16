@@ -5545,12 +5545,28 @@
                 console.log("🔧 DEBUG: SBApps.dialogflow.message() - CHAT_SETTINGS.open_ai_active:", CHAT_SETTINGS.open_ai_active);
                 console.log("🔧 DEBUG: SBApps.dialogflow.message() - CHAT_SETTINGS.machinery_assistant_active:", CHAT_SETTINGS.machinery_assistant_active);
                 
-                if (this.active(true, true, false)) {
-                    console.log("🔧 DEBUG: SBApps.dialogflow.message() - active() returned true, proceeding");
+                // ✅ PRIORITY FIX: Check Machinery FIRST (Priority 1)
+                // When Machinery is active with Dialogflow, route through backend for cascade
+                // When Machinery is active WITHOUT Dialogflow, call machinery directly
+                if (CHAT_SETTINGS.machinery_assistant_active && !this.active(true, true, false)) {
+                    // Machinery active but Dialogflow NOT configured → Call machinery directly
+                    console.log("🔧 DEBUG: SBApps.dialogflow.message() - Calling machinery() directly [PRIORITY 1 - No Dialogflow]");
+                    console.log("🔍 [JS DEBUG] Machinery active:", CHAT_SETTINGS.machinery_assistant_active);
+                    console.log("🔍 [JS DEBUG] Dialogflow active:", this.active(true, true, false));
+                    console.log("🔍 [JS DEBUG] Attachments before machinery call:", attachments);
+                    console.log("🔍 [JS DEBUG] Attachments length:", attachments.length);
+                    this.machinery(message, false, audio, attachments);
+                } else if (this.active(true, true, false)) {
+                    // Dialogflow is configured → Route through Dialogflow backend for cascade
+                    console.log("🔧 DEBUG: SBApps.dialogflow.message() - Routing through Dialogflow backend for cascade [Dialogflow configured]");
+                    console.log("🔍 [JS DEBUG] Machinery active:", CHAT_SETTINGS.machinery_assistant_active);
+                    console.log("🔍 [JS DEBUG] Dialogflow active:", this.active(true, true, false));
+                    console.log("🔍 [JS DEBUG] Attachments:", attachments);
+                    console.log("🔍 [JS DEBUG] Attachments length:", attachments.length);
                     
-                    // Add message to queue for batching
+                    // Add message to queue for batching - will go through backend cascade
                     this.message_queue.push({ message: message, attachments: attachments, parameters: parameters, audio: audio });
-                    console.log("📦 [BATCH] Message queued. Total in queue:", this.message_queue.length);
+                    console.log("📦 [BATCH] Message queued for backend cascade. Total in queue:", this.message_queue.length);
                     
                     let human_takeover_active = SBApps.dialogflow.humanTakeoverActive();
                     if (!human_takeover_active || this.typing_enabled) {
@@ -5572,7 +5588,7 @@
                         this.processBatch();
                     }, this.batching_delay);
                 } else if (this.active(true, false, true) && !$('.sb-emoji-list').html().includes('<li>' + message + '</li>')) {
-                    console.log("🔧 DEBUG: SBApps.dialogflow.message() - Queueing OpenAI message for batching");
+                    console.log("🔧 DEBUG: SBApps.dialogflow.message() - Queueing OpenAI message for batching [PRIORITY 3]");
                     
                     // Add message to queue for batching
                     this.openai_queue.push({ message: message, attachments: attachments, audio: audio, onSuccess: false });
@@ -5597,11 +5613,6 @@
                     this.openai_timeout = setTimeout(() => {
                         this.processOpenAIBatch();
                     }, this.batching_delay);
-                } else if (CHAT_SETTINGS.machinery_assistant_active) {
-                    console.log("🔧 DEBUG: SBApps.dialogflow.message() - Calling machinery()");
-                    console.log("🔍 [JS DEBUG] Attachments before machinery call:", attachments);
-                    console.log("🔍 [JS DEBUG] Attachments length:", attachments.length);
-                    this.machinery(message, false, audio, attachments);
                 } else {
                     console.log("🔧 DEBUG: SBApps.dialogflow.message() - No AI provider conditions met!");
                     console.log("🔧 DEBUG: SBApps.dialogflow.message() - CHAT_SETTINGS.dialogflow_active:", CHAT_SETTINGS.dialogflow_active);
