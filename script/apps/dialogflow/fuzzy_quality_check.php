@@ -11,6 +11,91 @@
  */
 
 /**
+ * Analyze user input to determine question type and technical complexity
+ * 
+ * @param string $user_message The user's question
+ * @return array ['is_technical' => bool, 'complexity' => int, 'indicators' => array]
+ */
+function sb_analyze_user_question($user_message) {
+    if (empty($user_message)) {
+        return ['is_technical' => false, 'complexity' => 0, 'indicators' => []];
+    }
+    
+    $message_lower = strtolower($user_message);
+    $complexity = 0;
+    $indicators = [];
+    
+    // Technical question indicators
+    $technical_keywords = [
+        // Machine/Equipment terms
+        'engine', 'motor', 'piston', 'cylinder', 'valve', 'pump', 'turbine', 'gearbox', 'transmission',
+        'compressor', 'hydraulic', 'pneumatic', 'bearing', 'shaft', 'rotor', 'stator', 'belt', 'pulley',
+        
+        // Maintenance/Operations
+        'maintenance', 'repair', 'install', 'replace', 'assemble', 'disassemble', 'calibrate', 'adjust',
+        'lubricate', 'torque', 'tension', 'alignment', 'clearance', 'tolerance',
+        
+        // Technical specifications
+        'specification', 'manual', 'model', 'part number', 'serial', 'diagram', 'schematic', 'blueprint',
+        'pressure', 'temperature', 'voltage', 'amperage', 'rpm', 'horsepower', 'capacity', 'flow rate',
+        
+        // Troubleshooting
+        'problem', 'issue', 'error', 'fault', 'malfunction', 'not working', 'broken', 'damaged',
+        'noise', 'vibration', 'leak', 'overheating', 'failure', 'diagnostic',
+        
+        // Construction/Components
+        'construction', 'component', 'assembly', 'parts', 'structure', 'mechanism', 'system'
+    ];
+    
+    // Check for technical keywords
+    foreach ($technical_keywords as $keyword) {
+        if (strpos($message_lower, $keyword) !== false) {
+            $complexity += 15;
+            $indicators[] = "keyword:{$keyword}";
+        }
+    }
+    
+    // Check for technical question patterns
+    $technical_patterns = [
+        '/how (to|do i|can i) (repair|fix|maintain|install|replace|adjust|calibrate)/' => 20,
+        '/what (is|are) the (specification|dimension|measurement|tolerance|clearance)/' => 20,
+        '/where (is|are) the (component|part|assembly|sensor|valve)/' => 15,
+        '/(step|procedure|process|instruction) (for|to)/' => 15,
+        '/part number|model number|serial number/' => 20,
+        '/construction of|assembly of|structure of/' => 20,
+        '/(middle|inner|internal|external) (part|component|section)/' => 15
+    ];
+    
+    foreach ($technical_patterns as $pattern => $points) {
+        if (preg_match($pattern, $message_lower)) {
+            $complexity += $points;
+            $indicators[] = "pattern:{$pattern}";
+        }
+    }
+    
+    // Check for measurements/technical units
+    if (preg_match('/\d+\s*(mm|cm|inch|kg|lb|volt|amp|watt|rpm|hz|psi|bar|°c|°f|meter|liter)/i', $message_lower)) {
+        $complexity += 15;
+        $indicators[] = 'contains_measurements';
+    }
+    
+    // Determine if technical based on complexity score
+    $is_technical = $complexity >= 15; // Threshold: 15+ points = technical
+    
+    if (sb_is_debug() && $is_technical) {
+        error_log("🔬 [USER INPUT ANALYSIS] Technical question detected!");
+        error_log("🔬 [USER INPUT ANALYSIS] Complexity score: {$complexity}");
+        error_log("🔬 [USER INPUT ANALYSIS] Indicators: " . json_encode($indicators));
+    }
+    
+    return [
+        'is_technical' => $is_technical,
+        'complexity' => $complexity,
+        'indicators' => $indicators
+    ];
+}
+
+/**
  * Fuzzy logic to detect low-quality or unhelpful AI responses
  * 
  * @param string $message The AI's response message
@@ -21,6 +106,10 @@
  *   - reasons: array of strings, factors affecting the score
  */
 function sb_ai_response_quality_check($message, $user_message = '') {
+    // ✅ ANALYZE USER INPUT FIRST
+    $question_analysis = sb_analyze_user_question($user_message);
+    $is_technical_question = $question_analysis['is_technical'];
+    $question_complexity = $question_analysis['complexity'];
     if (empty($message)) {
         return [false, 0, ['empty_response']];
     }
@@ -30,12 +119,21 @@ function sb_ai_response_quality_check($message, $user_message = '') {
     $message_lower = strtolower($message);
     $message_length = strlen($message);
     
-    // Get configurable threshold (default: 50)
-    $threshold = intval(sb_get_multi_setting('ai-quality-threshold', 'ai-quality-min-score', 50));
+    // Get configurable threshold (default: 40 - more lenient)
+    $threshold = intval(sb_get_multi_setting('ai-quality-threshold', 'ai-quality-min-score', 40));
     $strict_mode = sb_get_multi_setting('ai-quality-threshold', 'ai-quality-strict-mode');
     
     if ($strict_mode) {
         $threshold = 70; // Stricter threshold in strict mode
+    }
+    
+    // ✅ TECHNICAL QUESTIONS: Apply moderately stricter threshold (not too strict)
+    // Technical questions require higher quality, more detailed answers
+    if ($is_technical_question) {
+        $threshold = max($threshold, 50); // Minimum 50 for technical questions (was 60, now more lenient)
+        if (sb_is_debug()) {
+            error_log("🔬 [TECHNICAL QUESTION] Applying stricter threshold: {$threshold} (complexity: {$question_complexity})");
+        }
     }
     
     // ============================================================
@@ -298,7 +396,44 @@ function sb_ai_response_quality_check($message, $user_message = '') {
         }
     }
     
-    // Factor 8: AI disclaimers (medium weight: -30 points)
+    // Factor 8: Generic answer to technical question (MEDIUM-HIGH weight: -35 points)
+    // If user asks technical question but AI gives generic/non-technical answer
+    if ($is_technical_question && $message_length > 50) {
+        $tech_term_count = 0;
+        $generic_phrases_in_response = ['in general', 'typically', 'usually', 'generally speaking', 'it depends', 'varies', 'may vary'];
+        
+        // Count technical terms in response
+        $response_technical_terms = [
+            'specification', 'component', 'part', 'assembly', 'model', 'number',
+            'measurement', 'dimension', 'tolerance', 'procedure', 'step', 'instruction'
+        ];
+        
+        foreach ($response_technical_terms as $term) {
+            if (stripos($message, $term) !== false) {
+                $tech_term_count++;
+            }
+        }
+        
+        // Check if response is too generic
+        $has_generic_phrases = false;
+        foreach ($generic_phrases_in_response as $phrase) {
+            if (strpos($message_lower, $phrase) !== false) {
+                $has_generic_phrases = true;
+                break;
+            }
+        }
+        
+        // Penalize if: technical question + (few technical terms OR generic phrases)
+        if ($tech_term_count < 2 || $has_generic_phrases) {
+            $score -= 35;
+            $reasons[] = 'generic_answer_to_technical_question';
+            if (sb_is_debug()) {
+                error_log("⚠️ [TECHNICAL MISMATCH] User asked technical question but got generic answer (tech terms: {$tech_term_count})");
+            }
+        }
+    }
+    
+    // Factor 9: AI disclaimers (medium weight: -30 points)
     $disclaimer_phrases = [
         'as an ai', 'as a language model', 'i\'m just an ai',
         'i\'m an artificial intelligence', 'as a chatbot',
@@ -343,11 +478,38 @@ function sb_ai_response_quality_check($message, $user_message = '') {
         }
     }
     
-    // Bonus 3: Contains specific technical information (add 10 points)
+    // Bonus 3: Contains specific technical information (add 15 points, +10 if technical question)
     // BUT NOT if it's a critical failure
     if (!$is_critical_failure && preg_match('/\d+\s*(mm|cm|inch|kg|lb|volt|amp|watt|rpm|hz|psi|bar|°c|°f|meter|liter)/i', $message)) {
-        $score += 10;
+        $bonus = $is_technical_question ? 25 : 15; // Higher reward for technical answers to technical questions
+        $score += $bonus;
         $reasons[] = 'technical_specifics';
+    }
+    
+    // Bonus 3b: Contains technical terminology (add 10 points, +10 if technical question)
+    $technical_terms = [
+        'specification', 'component', 'assembly', 'mechanism', 'procedure', 'tolerance',
+        'clearance', 'alignment', 'calibration', 'maintenance', 'diagnostic', 'troubleshoot',
+        'piston', 'cylinder', 'valve', 'bearing', 'shaft', 'rotor', 'gearbox', 'hydraulic'
+    ];
+    
+    $tech_term_count = 0;
+    foreach ($technical_terms as $term) {
+        if (stripos($message, $term) !== false) {
+            $tech_term_count++;
+        }
+    }
+    
+    if (!$is_critical_failure && $tech_term_count >= 2) {
+        $bonus = $is_technical_question ? 20 : 10; // Higher reward for using technical vocabulary
+        $score += $bonus;
+        $reasons[] = 'technical_terminology';
+    }
+    
+    // Bonus 3c: References specific model/part numbers (add 15 points)
+    if (!$is_critical_failure && preg_match('/\b(model|part|serial|reference)\s*#?\s*[A-Z0-9\-]+/i', $message)) {
+        $score += 15;
+        $reasons[] = 'specific_model_reference';
     }
     
     // Bonus 4: Offers alternatives or multiple options (add 10 points)

@@ -1581,6 +1581,14 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
     if (empty($message)) {
         return [true, false, false, false];
     }
+    
+    // Log OpenAI request (skip for internal operations like embeddings, rewrite, etc.)
+    if (!$is_embeddings && !$is_rewrite && !$is_smart_reply && !$is_google_search && !$is_scraping && $conversation_id) {
+        $msg_preview = strlen($message) > 50 ? substr($message, 0, 50) . '...' : $message;
+        $att_count = count($attachments);
+        sb_chatbot_log("🤖 [OPENAI AI] Request: '{$msg_preview}' | conv:{$conversation_id} | attachments:{$att_count}");
+    }
+    
     if (sb_is_cloud()) {
         sb_cloud_membership_validation(true);
         if (!sb_cloud_membership_has_credits('open-ai')) {
@@ -2336,6 +2344,12 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
 
     // Response
     if ($response || !empty($payload)) {
+        // Log OpenAI response (skip for internal operations)
+        if (!$is_embeddings && !$is_rewrite && !$is_smart_reply && !$is_google_search && !$is_scraping && $conversation_id && $response) {
+            $response_preview = strlen($response) > 100 ? substr($response, 0, 100) . '...' : $response;
+            sb_chatbot_log("✅ [OPENAI AI] Response: \"{$response_preview}\" | conv:{$conversation_id}");
+        }
+        
         if ($conversation_id && !$is_embeddings && !$is_rewrite && !$is_scraping && !empty($response) && !$dialogflow_active) {
             sb_send_message(sb_get_bot_id(), $conversation_id, $response, $attachments_response, $conversation_status_code, $payload);
             sb_webhooks('SBOpenAIMessage', ['response' => $response, 'message' => $message, 'conversation_id' => $conversation_id]);
@@ -4833,9 +4847,9 @@ function sb_machinery_assistant_download_minio_image($minio_url) {
 }
 
 function sb_machinery_assistant_message($message, $conversation_id = false, $extra = false, $attachments = []) {
-    error_log("🤖 [MACHINERY ASSISTANT] Function called with message: '{$message}'");
-    error_log("🤖 [MACHINERY ASSISTANT] Attachments received: " . json_encode($attachments));
-    error_log("🤖 [MACHINERY ASSISTANT] Conversation ID: {$conversation_id}");
+    $att_count = count($attachments);
+    $msg_preview = strlen($message) > 50 ? substr($message, 0, 50) . '...' : $message;
+    sb_chatbot_log("🤖 [MACHINERY AI] Request: '{$msg_preview}' | conv:{$conversation_id} | attachments:{$att_count}");
     
     if (sb_is_cloud()) {
         sb_cloud_membership_validation(true);
@@ -4985,7 +4999,10 @@ function sb_machinery_assistant_message($message, $conversation_id = false, $ext
         // ✅ FUZZY LOGIC: Check response quality
         list($is_quality_response, $quality_score, $quality_reasons) = sb_ai_response_quality_check($response_text, $message);
         
-        error_log("🤖 [MACHINERY] Response quality check - Score: {$quality_score}/100");
+        // Log response with preview (truncated to 100 chars)
+        $response_preview = strlen($response_text) > 100 ? substr($response_text, 0, 100) . '...' : $response_text;
+        $status_icon = $quality_score >= 50 ? '✅' : '⚠️';
+        sb_chatbot_log("{$status_icon} [MACHINERY AI] Response: \"{$response_preview}\" | score:{$quality_score}/100");
         
         // Check if user explicitly requested human connection
         $user_requested_human = sb_dialogflow_is_user_requesting_human($message);
@@ -4997,9 +5014,10 @@ function sb_machinery_assistant_message($message, $conversation_id = false, $ext
             
             // Check if auto mode is enabled or user explicitly requested human
             if ($human_takeover_settings['auto'] || $user_requested_human) {
-                error_log("🔄 [MACHINERY] Auto mode or explicit human request - triggering immediate human takeover");
+                $reason = $user_requested_human ? 'user requested' : 'auto mode';
+                sb_chatbot_log("👨‍💼 [HUMAN TAKEOVER] Routing to agent ({$reason}) | conv:{$conversation_id}");
             } else {
-                error_log("💬 [MACHINERY] Manual mode - will show confirmation chips to user");
+                sb_chatbot_log("🔘 [CHOICE CHIPS] Showing options: 'Try Sapienta AI' or 'Talk to Real Person' | conv:{$conversation_id}");
             }
             
             // Check if human takeover is not already active
@@ -5034,22 +5052,22 @@ function sb_machinery_assistant_message($message, $conversation_id = false, $ext
 }
 
 function sb_machinery_assistant_create_chat($plant_name) {
-    error_log("🔧 DEBUG: sb_machinery_assistant_create_chat() called with plant_name: " . $plant_name);
+    sb_chatbot_log("🔧 DEBUG: sb_machinery_assistant_create_chat() called with plant_name: " . $plant_name);
     
     $post_data = ['plant' => $plant_name];
-    error_log("🔧 DEBUG: sb_machinery_assistant_create_chat() post_data: " . json_encode($post_data));
+    sb_chatbot_log("🔧 DEBUG: sb_machinery_assistant_create_chat() post_data: " . json_encode($post_data));
     
     $response = sb_machinery_assistant_curl('legacy/chat/create', $post_data);
-    error_log("🔧 DEBUG: sb_machinery_assistant_create_chat() response: " . json_encode($response));
+    sb_chatbot_log("🔧 DEBUG: sb_machinery_assistant_create_chat() response: " . json_encode($response));
     
     // Check for nested chat.id structure first
     if (isset($response['chat']['id'])) {
-        error_log("🔧 DEBUG: sb_machinery_assistant_create_chat() success - chatID: " . $response['chat']['id']);
+        sb_chatbot_log("🔧 DEBUG: sb_machinery_assistant_create_chat() success - chatID: " . $response['chat']['id']);
         return $response['chat']['id'];
     }
     
 
-    error_log("🔧 DEBUG: sb_machinery_assistant_create_chat() failed - no chatID in response");
+    error_log("❌ DEBUG: sb_machinery_assistant_create_chat() failed - no chatID in response");
     return sb_error('machinery-assistant-error', 'sb_machinery_assistant_create_chat', 'Failed to create chat session');
 }
 
@@ -5077,15 +5095,14 @@ function sb_machinery_assistant_get_chat_id($conversation_id, $plant_name) {
 }
 
 function sb_machinery_assistant_curl($endpoint, $post_data = []) {
-    error_log("🔧 DEBUG: sb_machinery_assistant_curl() called with endpoint: " . $endpoint);
-    
+    sb_chatbot_log("🔧 DEBUG: sb_machinery_assistant_curl() called with endpoint: {$endpoint}");
     $api_key = sb_machinery_assistant_key();
-    error_log("🔧 DEBUG: sb_machinery_assistant_curl() api_key: " . ($api_key ? 'SET' : 'MISSING'));
     
     if (!$api_key) {
-        error_log("🔧 DEBUG: sb_machinery_assistant_curl() error - Missing API key");
+        error_log("❌ [MACHINERY ERROR] Missing API key");
         return sb_error('machinery-assistant-error', 'sb_machinery_assistant_curl', 'Missing API key');
     }
+    sb_chatbot_log("🔧 DEBUG: sb_machinery_assistant_curl() api_key: SET");
     
     $headers = [
         'Content-Type: application/json',
@@ -5095,14 +5112,20 @@ function sb_machinery_assistant_curl($endpoint, $post_data = []) {
     $url = 'https://machinery-assistant.sapienta.ai/' . $endpoint;
     $post_json = json_encode($post_data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE);
     
-    error_log("🔧 DEBUG: sb_machinery_assistant_curl() URL: " . $url);
-    error_log("🔧 DEBUG: sb_machinery_assistant_curl() post_data: " . $post_json);
+    sb_chatbot_log("🔧 DEBUG: sb_machinery_assistant_curl() URL: {$url}");
+    sb_chatbot_log("🔧 DEBUG: sb_machinery_assistant_curl() post_data: " . json_encode($post_data));
+    
+    // Log API call with chat ID if available
+    $chat_id = isset($post_data['chatID']) ? substr($post_data['chatID'], 0, 8) . '...' : 'new';
+    sb_chatbot_log("📡 [MACHINERY API] POST /{$endpoint} | chatID:{$chat_id}");
     
     $response = sb_curl($url, $post_json, $headers, 'POST', 30);
-    error_log("🔧 DEBUG: sb_machinery_assistant_curl() raw response: " . json_encode($response));
     
-    if (sb_is_debug() && isset($response['error'])) {
-        error_log("🔧 DEBUG: sb_machinery_assistant_curl() error in response: " . json_encode($response['error']));
+    sb_chatbot_log("🔧 DEBUG: sb_machinery_assistant_curl() raw response: " . json_encode($response));
+    
+    if (isset($response['error'])) {
+        error_log("❌ [MACHINERY ERROR] API error: " . json_encode($response['error']));
+        sb_chatbot_log("❌ [MACHINERY API] Error: " . json_encode($response['error']));
         return sb_error('machinery-assistant-error', 'sb_machinery_assistant_curl', $response['error']);
     }
     
@@ -5113,8 +5136,8 @@ function sb_machinery_assistant_key() {
     $is_manual_sync = sb_ai_is_manual_sync('machinery-assistant');
     $api_key = sb_get_multi_setting('machinery-assistant', 'machinery-assistant-api-key');
     
-    error_log("🔧 DEBUG: sb_machinery_assistant_key() is_manual_sync: " . ($is_manual_sync ? 'true' : 'false'));
-    error_log("🔧 DEBUG: sb_machinery_assistant_key() api_key: " . ($api_key ? 'SET' : 'MISSING'));
+    sb_chatbot_log("🔧 DEBUG: sb_machinery_assistant_key() is_manual_sync: " . ($is_manual_sync ? 'true' : 'false'));
+    sb_chatbot_log("🔧 DEBUG: sb_machinery_assistant_key() api_key: " . ($api_key ? 'SET' : 'MISSING'));
     
     return $is_manual_sync ? trim($api_key) : '';
 }

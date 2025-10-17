@@ -653,9 +653,10 @@ function sb_update_conversation_extra($conversation_id, $extra = false, $extra_2
  */
 
 function sb_send_message($sender_id, $conversation_id, $message = '', $attachments = [], $conversation_status_code = -1, $payload = false, $queue = false, $recipient_id = false) {
-    error_log("🔧 DEBUG: sb_send_message() called - Sender: $sender_id, Conversation: $conversation_id, Message: '$message'");
-    error_log("🔧 DEBUG: sb_send_message() - Attachments count: " . count($attachments));
-    error_log("🔧 DEBUG: sb_send_message() - Payload: " . json_encode($payload));
+    // Consolidated debug log
+    sb_chatbot_log("🔧 DEBUG: sb_send_message() called - Sender: {$sender_id}, Conversation: {$conversation_id}, Message: '{$message}'");
+    sb_chatbot_log("🔧 DEBUG: sb_send_message() - Attachments count: " . count($attachments));
+    sb_chatbot_log("🔧 DEBUG: sb_send_message() - Payload: " . json_encode($payload));
 
     $pusher = sb_pusher_active();
     $conversation_id = sb_db_escape($conversation_id, true);
@@ -683,15 +684,16 @@ function sb_send_message($sender_id, $conversation_id, $message = '', $attachmen
         $is_human_takeover_active = $is_chatbot_active && sb_dialogflow_is_human_takeover($conversation_id);
         $is_human_takeover = $is_chatbot_active && !$is_human_takeover_active && sb_get_multi_setting('dialogflow-human-takeover', 'dialogflow-human-takeover-active');
         
-        error_log("🔧 DEBUG: sb_send_message() - User info - is_sender_agent: " . ($is_sender_agent ? 'true' : 'false') . ", is_sender_bot: " . ($is_sender_bot ? 'true' : 'false'));
-        error_log("🔧 DEBUG: sb_send_message() - Chatbot status - is_chatbot_active: " . ($is_chatbot_active ? 'true' : 'false') . ", is_human_takeover_active: " . ($is_human_takeover_active ? 'true' : 'false') . ", is_human_takeover: " . ($is_human_takeover ? 'true' : 'false'));
-        error_log("🔧 DEBUG: sb_send_message() - Conversation source: '$conversation_source'");
+        sb_chatbot_log("🔧 DEBUG: sb_send_message() - User info - is_sender_agent: " . ($is_sender_agent ? 'true' : 'false') . ", is_sender_bot: " . ($is_sender_bot ? 'true' : 'false'));
+        sb_chatbot_log("🔧 DEBUG: sb_send_message() - Chatbot status - is_chatbot_active: " . ($is_chatbot_active ? 'true' : 'false') . ", is_human_takeover_active: " . ($is_human_takeover_active ? 'true' : 'false') . ", is_human_takeover: " . ($is_human_takeover ? 'true' : 'false'));
+        sb_chatbot_log("🔧 DEBUG: sb_send_message() - Conversation source: '{$conversation_source}'");
         $last_agent = false;
         $count_attachments = count($attachments);
         // Voice message transcription for machinery assistant
         $speech_recognition_enabled = sb_get_multi_setting('open-ai', 'open-ai-speech-recognition');
-        error_log("🎙️ [VOICE DEBUG] Speech recognition enabled: " . ($speech_recognition_enabled ? 'YES' : 'NO'));
-        error_log("🎙️ [VOICE DEBUG] Attachment count: {$count_attachments}");
+        
+        sb_chatbot_log("🎙️ [VOICE DEBUG] Speech recognition enabled: " . ($speech_recognition_enabled ? 'YES' : 'NO'));
+        sb_chatbot_log("🎙️ [VOICE DEBUG] Attachment count: {$count_attachments}");
         
         if ($count_attachments && $speech_recognition_enabled) {
             $voice_transcription = '';
@@ -699,13 +701,13 @@ function sb_send_message($sender_id, $conversation_id, $message = '', $attachmen
             
             for ($i = 0; $i < $count_attachments; $i++) {
                 if (strpos($attachments[$i][0], 'voice_message') !== false) {
-                    error_log("🎙️ [VOICE TRANSCRIPTION] Voice message detected: " . $attachments[$i][1]);
+                    sb_chatbot_log("🎙️ [VOICE TRANSCRIPTION] Voice message detected: " . $attachments[$i][1]);
                     
                     // Transcribe voice message to text (pass conversation_id for proper token tracking)
                     $transcription = sb_open_ai_audio_to_text($attachments[$i][1], false, $sender_id, false, $conversation_id);
                     if ($transcription && !sb_is_error($transcription)) {
                         $voice_transcription .= ' ' . $transcription;
-                        error_log("🔤 [VOICE TRANSCRIPTION] Transcribed: '{$transcription}'");
+                        sb_chatbot_log("🔤 [VOICE TRANSCRIPTION] Transcribed: '{$transcription}'");
                     } else {
                         error_log("❌ [VOICE TRANSCRIPTION] Failed to transcribe voice message");
                         error_log("❌ [VOICE TRANSCRIPTION] Error details: " . json_encode($transcription));
@@ -728,12 +730,12 @@ function sb_send_message($sender_id, $conversation_id, $message = '', $attachmen
             // Combine original message with voice transcription
             if ($voice_transcription) {
                 $message = trim($message . ' ' . $voice_transcription);
-                error_log("📝 [VOICE TRANSCRIPTION] Combined message: '{$message}'");
+                sb_chatbot_log("📝 [VOICE TRANSCRIPTION] Combined message: '{$message}'");
                 
                 // Replace attachments with non-voice ones (removing voice messages)
                 $attachments = $non_voice_attachments;
                 $count_attachments = count($attachments);
-                error_log("🔄 [VOICE TRANSCRIPTION] Removed voice messages, remaining attachments: {$count_attachments}");
+                sb_chatbot_log("🔄 [VOICE TRANSCRIPTION] Removed voice messages, remaining attachments: {$count_attachments}");
             }
         }
         
@@ -779,10 +781,10 @@ function sb_send_message($sender_id, $conversation_id, $message = '', $attachmen
             }
             $message = preg_replace("/(\n){3,}/", "\n\n", str_replace(["\r", "\t"], "", $message));
             $response = sb_db_query('INSERT INTO sb_messages(user_id, message, creation_time, status_code, attachments, payload, conversation_id) VALUES ("' . $sender_id . '", "' . sb_db_escape($message) . '", "' . sb_gmt_now() . '", 0, "' . $attachments_json . '", "' . ($payload ? sb_db_json_escape($payload) : '') . '", "' . $conversation_id . '")', true);
-            error_log("🔧 DEBUG: sb_send_message() - Message saved to database with ID: " . $response);
+            sb_chatbot_log("🔧 DEBUG: sb_send_message() - Message saved to database with ID: {$response}");
 
             if (!sb_is_agent()) {
-                error_log("🔧 DEBUG: sb_send_message() - Message from non-agent user - AI processing may be triggered");
+                sb_chatbot_log("🔧 DEBUG: sb_send_message() - Message from non-agent user - AI processing may be triggered");
 
                 // Queue
                 if ($queue) {
@@ -888,13 +890,12 @@ function sb_send_message($sender_id, $conversation_id, $message = '', $attachmen
             }
             sb_webhooks('SBMessageSent', ['user_id' => $sender_id, 'message_id' => $response, 'message' => $message, 'attachments' => $attachments, 'conversation_user_id' => $user_id, 'conversation_id' => $conversation_id, 'conversation_status_code' => $conversation_status_code, 'conversation_source' => $conversation['source']]);
             $return_value = ['id' => $response, 'queue' => $queue, 'human_takeover_active' => $is_human_takeover_active, 'notifications' => $response_notifications, 'message' => $message];
-            error_log("🔧 DEBUG: sb_send_message() - Returning: " . json_encode($return_value));
             return $return_value;
         }
-        error_log("🔧 DEBUG: sb_send_message() - Security error - user not authorized");
+        sb_chatbot_log("🔧 DEBUG: sb_send_message() - Security error - user not authorized");
         return sb_error('security-error', 'sb_send_message');
     } else {
-        error_log("🔧 DEBUG: sb_send_message() - Active user not found");
+        sb_chatbot_log("🔧 DEBUG: sb_send_message() - Active user not found");
         return sb_error('active-user-not-found', 'sb_send_message');
     }
 }
@@ -1479,8 +1480,8 @@ function sb_messaging_platforms_functions($conversation_id, $message, $attachmen
                 }
                 
                 if ($is_generic_followup && !$has_new_content && !$is_choice_selection) {
-                    error_log("🚫 [DUPLICATE PREVENTION] Bot answered {$time_since_bot_response}s ago, skipping generic follow-up: '{$message}'");
-                    error_log("💡 [DUPLICATE PREVENTION] User likely asking about previous image/response - no need to re-query AI");
+                    sb_chatbot_log("🚫 [DUPLICATE PREVENTION] Bot answered {$time_since_bot_response}s ago, skipping generic follow-up: '{$message}'");
+                    sb_chatbot_log("💡 [DUPLICATE PREVENTION] User likely asking about previous image/response - no need to re-query AI");
                     
                     // Skip chatbot processing for this message
                     $skip_chatbot = true;
@@ -1514,8 +1515,8 @@ function sb_messaging_platforms_functions($conversation_id, $message, $attachmen
                     }
                     
                     if ($is_generic_followup && !$has_new_content) {
-                        error_log("🚫 [RACE PREVENTION] AI processing started {$time_since_ai_started}s ago, skipping duplicate follow-up: '{$message}'");
-                        error_log("💡 [RACE PREVENTION] Concurrent batch detected - user likely asking about same image");
+                        sb_chatbot_log("🚫 [RACE PREVENTION] AI processing started {$time_since_ai_started}s ago, skipping duplicate follow-up: '{$message}'");
+                        sb_chatbot_log("💡 [RACE PREVENTION] Concurrent batch detected - user likely asking about same image");
                         
                         // Skip chatbot processing for this message
                         $skip_chatbot = true;
@@ -1536,9 +1537,9 @@ function sb_messaging_platforms_functions($conversation_id, $message, $attachmen
         }
         
         if (!$skip_chatbot && (!sb_get_setting('dialogflow-timetable') || !sb_office_hours())) {
-            error_log("🤖 [BOT TRIGGER DEBUG] Bot triggered with message: '{$message}'");
-            error_log("🤖 [BOT TRIGGER DEBUG] Attachments at bot trigger: " . json_encode($attachments));
-            error_log("🤖 [BOT TRIGGER DEBUG] Attachment count: " . count($attachments));
+            sb_chatbot_log("🤖 [BOT TRIGGER DEBUG] Bot triggered with message: '{$message}'");
+            sb_chatbot_log("🤖 [BOT TRIGGER DEBUG] Attachments at bot trigger: " . json_encode($attachments));
+            sb_chatbot_log("🤖 [BOT TRIGGER DEBUG] Attachment count: " . count($attachments));
             
             $voice_message = false;
             $messages = [];
@@ -1569,31 +1570,34 @@ function sb_messaging_platforms_functions($conversation_id, $message, $attachmen
                 $human_takeover = isset($response['human_takeover']);
             } else if ($ai_preference === 'openai' && $open_ai_active) {
                 // User previously selected "Try Sapienta AI" - honor their choice
-                error_log("🎯 [AI PREFERENCE] User prefers OpenAI - routing directly (bypassing Machinery)");
+                $msg_preview = strlen($message) > 50 ? substr($message, 0, 50) . '...' : $message;
+                sb_chatbot_log("🎯 [OPENAI AI] Persistent routing: '{$msg_preview}' | conv:{$conversation_id} (user preference)");
                 $response_open_ai = sb_open_ai_message($message, false, false, $conversation_id, ['messaging-app' => $source_name], false, $attachments);
                 if ($response_open_ai[0]) {
+                    $openai_resp = is_string($response_open_ai[1]) ? $response_open_ai[1] : (isset($response_open_ai[1]['message']) ? $response_open_ai[1]['message'] : '');
+                    $openai_preview = strlen($openai_resp) > 100 ? substr($openai_resp, 0, 100) . '...' : $openai_resp;
+                    sb_chatbot_log("✅ [OPENAI AI] Response: \"{$openai_preview}\" | conv:{$conversation_id}");
                     $messages = is_string($response_open_ai[1]) ? [['message' => $response_open_ai[1], 'attachments' => sb_isset($response_open_ai, 6)]] : (isset($response_open_ai[1]['message']) ? [$response_open_ai[1]] : sb_isset($response_open_ai[1], 'messages', is_array($response_open_ai[1]) ? $response_open_ai[1] : []));
                     $human_takeover = !empty($response_open_ai[3]);
-                    error_log("✅ [AI PREFERENCE] OpenAI processed user's request");
                 } else {
-                    error_log("⚠️ [AI PREFERENCE] OpenAI failed - falling back to human takeover");
+                    sb_chatbot_log("❌ [OPENAI FAIL] Request failed - routing to human takeover | conv:{$conversation_id}");
                     $human_takeover = true;
                 }
             } else if ($machinery_assistant_active) {
-                error_log("🔧 DEBUG: Provider Chosen - MACHINERY ASSISTANT");
+                sb_chatbot_log("🔧 DEBUG: Provider Chosen - MACHINERY ASSISTANT");
                 
                 // ✅ SMART ROUTING: Check if user clicked "Try Sapienta AI" from choice chips
-                error_log("🔍 [SMART ROUTE DEBUG] Checking message: '{$message}'");
+                sb_chatbot_log("🔍 [SMART ROUTE DEBUG] Checking message: '{$message}'");
                 $is_sapienta_choice = (stripos($message, 'sapienta ai') !== false || stripos($message, 'try sapienta') !== false ||
                                       stripos($message, 'general ai') !== false || stripos($message, 'try general') !== false);
-                error_log("🔍 [SMART ROUTE DEBUG] is_sapienta_choice: " . ($is_sapienta_choice ? 'TRUE' : 'FALSE'));
+                sb_chatbot_log("🔍 [SMART ROUTE DEBUG] is_sapienta_choice: " . ($is_sapienta_choice ? 'TRUE' : 'FALSE'));
                 
                 if ($is_sapienta_choice) {
-                    error_log("🎯 [SMART ROUTE] User selected Sapienta AI - routing directly to OpenAI");
+                    sb_chatbot_log("🔘 [USER CHOICE] Selected 'Try Sapienta AI' - routing to OpenAI | conv:{$conversation_id}");
                     
                     // ✅ SAVE USER PREFERENCE: Remember this choice for future messages
                     sb_save_external_setting('ai_preference_' . $conversation_id, 'openai');
-                    error_log("💾 [AI PREFERENCE] Saved: User prefers OpenAI for conversation {$conversation_id}");
+                    sb_chatbot_log("💾 [AI PREFERENCE] Saved OpenAI preference for conv:{$conversation_id}");
                     
                     // Get original query from conversation history (skip choice-related messages)
                     $bot_id = sb_get_bot_id();
@@ -1630,19 +1634,29 @@ function sb_messaging_platforms_functions($conversation_id, $message, $attachmen
                     }
                 } else {
                     // Normal Machinery processing
-                    error_log("🔧 MACHINERY ASSISTANT: Standalone branch executing");
-                    error_log("🔧 MACHINERY ASSISTANT: Attachments available in scope: " . json_encode($attachments));
-                    error_log("🔧 MACHINERY ASSISTANT: About to call sb_machinery_assistant_message with attachments");
+                    sb_chatbot_log("🔧 MACHINERY ASSISTANT: Standalone branch executing");
+                    sb_chatbot_log("🔧 MACHINERY ASSISTANT: Attachments available in scope: " . json_encode($attachments));
+                    sb_chatbot_log("🔧 MACHINERY ASSISTANT: About to call sb_machinery_assistant_message with attachments");
                     $response_machinery = sb_machinery_assistant_message($message, $conversation_id, ['messaging-app' => $source_name], $attachments);
-                    error_log("🔧 MACHINERY ASSISTANT: Response = " . json_encode($response_machinery));
+                    sb_chatbot_log("🔧 MACHINERY ASSISTANT: Response = " . json_encode($response_machinery));
                     
                     if ($response_machinery[0]) {
                         // Check for special fallback flag
                         if ($response_machinery[1] == 'sb-machinery-fallback') {
-                            error_log("⚠️ [MACHINERY FALLBACK] API failed - showing user choice between OpenAI and Human");
-                            // Show choice chips to user
-                            $choice_result = sb_show_ai_or_human_choice($conversation_id);
-                            $messages = $choice_result[0];
+                            sb_chatbot_log("⚠️ [MACHINERY TIMEOUT] API failed - cascading to OpenAI | conv:{$conversation_id}");
+                            // Try OpenAI automatically (no chips for timeout - less annoying)
+                            $response_open_ai = sb_open_ai_message($message, false, false, $conversation_id, ['messaging-app' => $source_name], false, $attachments);
+                            if ($response_open_ai[0]) {
+                                $openai_resp = is_string($response_open_ai[1]) ? $response_open_ai[1] : (isset($response_open_ai[1]['message']) ? $response_open_ai[1]['message'] : '');
+                                $openai_preview = strlen($openai_resp) > 100 ? substr($openai_resp, 0, 100) . '...' : $openai_resp;
+                                sb_chatbot_log("✅ [OPENAI AI] Fallback success: \"{$openai_preview}\" | conv:{$conversation_id}");
+                                $messages = is_string($response_open_ai[1]) ? [['message' => $response_open_ai[1], 'attachments' => sb_isset($response_open_ai, 6)]] : (isset($response_open_ai[1]['message']) ? [$response_open_ai[1]] : sb_isset($response_open_ai[1], 'messages', is_array($response_open_ai[1]) ? $response_open_ai[1] : []));
+                                $human_takeover = !empty($response_open_ai[3]);
+                            } else {
+                                sb_chatbot_log("❌ [OPENAI FAIL] Fallback failed - routing to human takeover | conv:{$conversation_id}");
+                                // If OpenAI also fails, go directly to human takeover (no chips)
+                                $human_takeover = true;
+                            }
                         } else if ($response_machinery[1] == 'sb-human-takeover') {
                             error_log("⚠️ [MACHINERY LOW QUALITY] Triggering human takeover options");
                             // Check if manual or auto mode

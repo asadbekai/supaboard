@@ -174,15 +174,17 @@ function sb_whatsapp_batch_process_expired() {
     // Get total pending count for logging
     $total_pending = sb_db_get('SELECT COUNT(*) as count FROM sb_wa_message_queue WHERE processed = 0');
     $pending_count = $total_pending ? $total_pending['count'] : 0;
-    error_log("📦 [WA BATCH CRON] Found " . $pending_count . " pending message(s), checking if older than " . $batch_delay . "s");
-    error_log("📦 [WA BATCH CRON] Cutoff time: " . $cutoff_time . " - Looking for messages older than this");
+    
+    // Only log when there are actually pending messages (don't spam when idle)
+    if ($pending_count > 0) {
+        sb_chatbot_log("📦 [WA BATCH] Found {$pending_count} pending message(s) older than {$batch_delay}s (cutoff: {$cutoff_time})");
+    }
     
     // Find conversations with unprocessed messages older than batch_delay
     $conversations = sb_db_get('SELECT DISTINCT conversation_id FROM sb_wa_message_queue WHERE processed = 0 AND created_at < "' . $cutoff_time . '"', false);
     
     if ($conversations) {
-        error_log("📦 [WA BATCH CRON] Found " . count($conversations) . " conversation(s) with expired messages");
-        error_log("📦 [WA BATCH CRON] Processing " . count($conversations) . " expired batch(es)");
+        sb_chatbot_log("📦 [WA BATCH] Processing " . count($conversations) . " conversation(s) with expired messages");
         
         foreach ($conversations as $conv) {
             $conversation_id = $conv['conversation_id'];
@@ -220,7 +222,14 @@ function sb_whatsapp_batch_process_expired() {
                         sb_db_query('UPDATE sb_wa_message_queue SET processed = 1 WHERE conversation_id = ' . $conversation_id);
                         
                         // Process the combined message with attachments
-                        error_log("📦 [WA BATCH CRON] Processing " . count($pending) . " message(s) for conversation $conversation_id (" . count($combined_attachments) . " attachments)");
+                        // Get message preview for logging
+                        $msg_texts = array_map(function($msg) {
+                            return isset($msg['message']) ? $msg['message'] : '';
+                        }, $pending);
+                        $combined_text = implode(' ', array_filter($msg_texts));
+                        $msg_preview = strlen($combined_text) > 60 ? substr($combined_text, 0, 60) . '...' : $combined_text;
+                        
+                        sb_chatbot_log("📦 [WA BATCH] Processing " . count($pending) . " msg(s): \"{$msg_preview}\" | conv:{$conversation_id} | att:" . count($combined_attachments));
                         sb_messaging_platforms_functions($conversation_id, $combined_message, $combined_attachments, $user, [
                             'source' => 'wa',
                             'platform_value' => $phone,

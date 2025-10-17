@@ -24,6 +24,7 @@ if (isset($_COOKIE['sb-cloud'])) {
 }
 
 require_once(SB_PATH . '/config.php');
+require_once(SB_PATH . '/include/logger_simple.php'); // Chatbot logging
 require_once(SB_PATH . '/include/functions_users.php');
 require_once(SB_PATH . '/include/functions_messages.php');
 require_once(SB_PATH . '/include/functions_settings.php');
