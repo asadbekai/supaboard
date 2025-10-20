@@ -43,6 +43,7 @@ account/backup/
 *.sql
 !docker/sb_cloud_complete.sql
 !sb_cloud.sql
+!migrations/*.sql
 
 # Uploads may contain user data
 script/uploads/
