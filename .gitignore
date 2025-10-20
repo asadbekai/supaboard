@@ -50,3 +50,10 @@ account/media/invoice.pdf
 
 # Let's Encrypt certificates
 letsencrypt/acme.json
+
+# Documentation archive (less important/duplicate docs)
+docs/archive/
+
+# Temporary test and monitoring scripts
+test_*.php
+monitor-*.sh
