@@ -64,6 +64,76 @@ function sb_ajax_execute() {
     if ($function == 'get-front-settings' && sb_get_setting('front-auto-translations') && sb_post('language') && sb_post('language')[0] != 'en') {
         $GLOBALS['SB_LANGUAGE'] = [sb_get_user_language(), 'front'];
     }
+    
+    // ==========================================================
+    // SECURITY MIDDLEWARE INTEGRATION
+    // ==========================================================
+    
+    // Load security middleware
+    if (file_exists('security_middleware.php')) {
+        require_once('security_middleware.php');
+        
+        // Security-exempt functions (don't apply security checks)
+        // Only apply security to chat widget and WhatsApp message sending
+        $security_enabled_functions = ['send-message', 'login', 'update-user-details'];
+        
+        // Check if current user is admin/agent (exempt from security)
+        $is_admin_or_agent = false;
+        $active_user = sb_get_active_user();
+        if ($active_user && isset($active_user['user_type']) && in_array($active_user['user_type'], ['agent', 'admin'])) {
+            $is_admin_or_agent = true;
+        }
+        
+        // Apply security ONLY to chat functions AND when user is not admin/agent
+        $apply_security = !$is_admin_or_agent && in_array($function, $security_enabled_functions);
+        
+        if ($apply_security) {
+            
+            // 1. Check blacklist first (highest priority)
+            $blacklist_check = sb_security_check_blacklist();
+            if ($blacklist_check !== true) {
+                return sb_json_response(['error' => 'access_denied', 'message' => $blacklist_check]);
+            }
+            
+            // 2. WAF protection - check for malicious payloads
+            $waf_check = sb_security_waf_check($function, $_POST);
+            if ($waf_check !== true) {
+                sb_security_log_violation('waf', 'high', $waf_check);
+                return sb_json_response(['error' => 'security_violation', 'message' => 'Request blocked by security policy']);
+            }
+            
+            // 3. Check CAPTCHA requirement
+            $captcha_required = sb_security_require_captcha();
+            if ($captcha_required) {
+                return sb_json_response(['error' => 'captcha_required', 'challenge_id' => $captcha_required, 'message' => 'Please complete security verification']);
+            }
+            
+            // 4. Rate limiting (skip for real-time functions)
+            $rate_limit_exempt = ['get-new-messages', 'is-online', 'update-typing', 'is-typing', 'is-agent-typing', 'set-typing', 'update-users-last-activity', 'get-new-conversations'];
+            if (!in_array($function, $rate_limit_exempt)) {
+                $rate_limit = sb_security_rate_limit($function);
+                if ($rate_limit !== true) {
+                    sb_security_detect_suspicious('rate_limit_exceeded');
+                    return sb_json_response(['error' => 'rate_limit', 'retry_after' => $rate_limit, 'message' => 'Too many requests. Please slow down.']);
+                }
+            }
+            
+            // 5. Detect suspicious activity on message sending
+            if ($function === 'send-message') {
+                sb_security_detect_suspicious('message_send', $_POST);
+            }
+            
+            // 6. Track failed login attempts
+            if ($function === 'login') {
+                // Will log violation after failed login in the switch statement
+            }
+        }
+    }
+    
+    // ==========================================================
+    // AJAX FUNCTION ROUTING
+    // ==========================================================
+    
     switch ($function) {
         case 'get-user-by':
             return sb_json_response(sb_get_user_by($_POST['by'], $_POST['value']));
@@ -780,6 +850,72 @@ function sb_ajax_execute() {
         case 'shopify-get-products':
             require_once(SB_CLOUD_PATH . '/account/functions.php');
             return sb_json_response(shopify_get_products(sb_post('products_id'), sb_post('key'), sb_post('collection'), sb_post('search'), sb_post('pagination')));
+        // ==========================================================
+        // SECURITY SYSTEM ENDPOINTS
+        // ==========================================================
+        
+        case 'verify-captcha':
+            require_once('security_captcha.php');
+            $result = sb_captcha_verify_and_clear(sb_post('token'), sb_post('challenge_id'));
+            return sb_json_response($result);
+            
+        case 'get-captcha-status':
+            require_once('security_captcha.php');
+            $status = sb_captcha_get_status();
+            return sb_json_response($status);
+            
+        case 'get-security-logs':
+            if (!sb_is_agent()) {
+                return sb_json_response(['error' => 'unauthorized']);
+            }
+            require_once('security_middleware.php');
+            $filters = [
+                'severity' => sb_post('severity'),
+                'type' => sb_post('type'),
+                'ip' => sb_post('ip'),
+                'user_id' => sb_post('user_id'),
+                'hours' => sb_post('hours', 24)
+            ];
+            $logs = sb_security_get_violations(sb_post('limit', 100), sb_post('offset', 0), array_filter($filters));
+            return sb_json_response($logs);
+            
+        case 'get-security-stats':
+            if (!sb_is_agent()) {
+                return sb_json_response(['error' => 'unauthorized']);
+            }
+            require_once('security_middleware.php');
+            $stats = sb_security_get_stats(sb_post('hours', 24));
+            return sb_json_response($stats);
+            
+        case 'security-blacklist-add':
+            if (!sb_is_agent()) {
+                return sb_json_response(['error' => 'unauthorized']);
+            }
+            require_once('security_middleware.php');
+            $result = sb_security_blacklist_add(
+                sb_post('type'),
+                sb_post('value'),
+                sb_post('reason'),
+                sb_post('expires_at')
+            );
+            return sb_json_response(['success' => $result !== false, 'id' => $result]);
+            
+        case 'security-blacklist-remove':
+            if (!sb_is_agent()) {
+                return sb_json_response(['error' => 'unauthorized']);
+            }
+            require_once('security_middleware.php');
+            $result = sb_security_blacklist_remove(sb_post('id'));
+            return sb_json_response(['success' => $result !== false]);
+            
+        case 'security-blacklist-get':
+            if (!sb_is_agent()) {
+                return sb_json_response(['error' => 'unauthorized']);
+            }
+            require_once('security_middleware.php');
+            $blacklist = sb_security_blacklist_get(sb_post('limit', 100), sb_post('offset', 0));
+            return sb_json_response($blacklist);
+            
         default:
             return '["error", "Support Board Error [ajax.php]: No functions found with the given name."]';
     }
