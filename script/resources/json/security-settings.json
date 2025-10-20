@@ -1,0 +1,99 @@
+{
+  "security-rate-limit-enabled": {
+    "type": "checkbox",
+    "value": true,
+    "title": "Enable Rate Limiting",
+    "description": "Limit the number of requests from users and IP addresses to prevent abuse"
+  },
+  "security-rate-limit-messages-per-min": {
+    "type": "number",
+    "value": 10,
+    "title": "Messages Per Minute (User)",
+    "description": "Maximum messages a logged-in user can send per minute"
+  },
+  "security-rate-limit-messages-per-min-ip": {
+    "type": "number",
+    "value": 20,
+    "title": "Messages Per Minute (IP)",
+    "description": "Maximum messages from one IP address per minute"
+  },
+  "security-rate-limit-conversations-per-10min": {
+    "type": "number",
+    "value": 5,
+    "title": "New Conversations Per 10 Minutes (User)",
+    "description": "Maximum new conversations a user can start in 10 minutes"
+  },
+  "security-rate-limit-conversations-per-10min-ip": {
+    "type": "number",
+    "value": 10,
+    "title": "New Conversations Per 10 Minutes (IP)",
+    "description": "Maximum new conversations from one IP in 10 minutes"
+  },
+  "security-rate-limit-login-per-15min-ip": {
+    "type": "number",
+    "value": 5,
+    "title": "Login Attempts Per 15 Minutes (IP)",
+    "description": "Maximum failed login attempts from one IP in 15 minutes"
+  },
+  "security-rate-limit-api-per-min": {
+    "type": "number",
+    "value": 60,
+    "title": "API Calls Per Minute",
+    "description": "Maximum API calls per minute (general rate limit)"
+  },
+  "security-waf-enabled": {
+    "type": "checkbox",
+    "value": true,
+    "title": "Enable WAF Protection",
+    "description": "Web Application Firewall to block SQL injection, XSS, and other attacks"
+  },
+  "security-captcha-enabled": {
+    "type": "checkbox",
+    "value": true,
+    "title": "Enable CAPTCHA Challenges",
+    "description": "Require CAPTCHA verification after suspicious activity"
+  },
+  "security-captcha-threshold": {
+    "type": "number",
+    "value": 3,
+    "title": "CAPTCHA Trigger Threshold",
+    "description": "Number of security violations before requiring CAPTCHA"
+  },
+  "security-captcha-site-key": {
+    "type": "text",
+    "value": "",
+    "title": "reCAPTCHA Site Key",
+    "description": "Google reCAPTCHA v3 Site Key (public)"
+  },
+  "security-captcha-secret-key": {
+    "type": "text",
+    "value": "",
+    "title": "reCAPTCHA Secret Key",
+    "description": "Google reCAPTCHA v3 Secret Key (private)"
+  },
+  "security-suspicious-detection": {
+    "type": "checkbox",
+    "value": true,
+    "title": "Enable Suspicious Activity Detection",
+    "description": "Automatically detect and flag suspicious behavior patterns"
+  },
+  "security-blacklist-auto": {
+    "type": "checkbox",
+    "value": true,
+    "title": "Enable Auto-Blacklist",
+    "description": "Automatically ban users/IPs after repeated violations"
+  },
+  "security-blacklist-threshold": {
+    "type": "number",
+    "value": 10,
+    "title": "Auto-Blacklist Threshold",
+    "description": "Number of violations in 24 hours before auto-ban"
+  },
+  "security-log-retention-days": {
+    "type": "number",
+    "value": 30,
+    "title": "Log Retention Period (Days)",
+    "description": "How many days to keep security logs before deletion"
+  }
+}
+
