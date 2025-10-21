@@ -3012,6 +3012,16 @@ function sb_open_ai_embeddings_generate($paragraphs_or_string, $save_source = fa
         }
         $response = sb_open_ai_curl('embeddings', ['model' => 'text-embedding-3-small', 'input' => $paragraphs_texts], 'POST', $conversation_id);
         
+        // Track embeddings tokens separately
+        if (sb_is_cloud() && !sb_is_error($response)) {
+            $usage = sb_isset($response, 'usage');
+            if ($usage && isset($usage['total_tokens'])) {
+                $tokens = intval($usage['total_tokens']);
+                error_log("💎 [EMBEDDINGS TOKEN TRACKING] Training embeddings used {$tokens} tokens");
+                sb_cloud_membership_use_credits('text-embedding-3-small', 'open-ai', $tokens, $conversation_id);
+            }
+        }
+        
         // Check for errors
         if (sb_is_error($response)) {
             array_push($errors, $response);
