@@ -105,12 +105,14 @@ function sb_dialogflow_chatbot_area() { ?>
                                     <i class="sb-icon-close"></i>
                                 </div>
                             </div>
-                            <div class="sb-btn sb-repeater-add sb-btn-white sb-icon">
-                                <i class="sb-icon-plus"></i>
-                                <?php sb_e('Add new item') ?>
-                            </div>
-                            <div id="sb-chatbot-delete-website" class="sb-btn-icon sb-btn-red">
-                                <i class="sb-icon-delete"></i>
+                            <div class="sb-flex">
+                                <div class="sb-btn sb-repeater-add sb-btn-white sb-icon">
+                                    <i class="sb-icon-plus"></i>
+                                    <?php sb_e('Add new item') ?>
+                                </div>
+                                <div id="sb-chatbot-delete-website" class="sb-btn-icon sb-btn-red">
+                                    <i class="sb-icon-delete"></i>
+                                </div>
                             </div>
                         </div>
                     </div>

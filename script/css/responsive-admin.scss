@@ -1709,13 +1709,27 @@ div ul.sb-menu li, .sb-select ul li {
 }
 
 #sb-repeater-chatbot-website {
+    .input > .sb-flex {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    
     .sb-repeater-add {
-        display: inline-block;
+        margin: 0;
+    }
+    
+    .sb-repeater-add + .sb-btn-icon {
+        margin: 0;
+        transform: none;
+        position: static;
     }
 }
 
 #sb-chatbot-delete-website {
-    display: inline-block;
+    margin: 0;
+    transform: none;
+    position: static;
 }
 
 .sb-playground .sb-scroll-area {
