@@ -11,10 +11,12 @@
 /**
  * Log to chatbot log file (all tracking, debug, AI operations)
  * Use this instead of error_log() for non-error tracking
+ * CRITICAL: Only logs to file, never echoes output to prevent JSON pollution
  */
 function sb_chatbot_log($message) {
     $log_file = '/var/log/apache2/php_chatbot.log';
     $timestamp = date('d-M-Y H:i:s T');
+    // Use error_log with file destination (3) - never echoes to output
     error_log("[{$timestamp}] {$message}\n", 3, $log_file);
 }
 
@@ -69,6 +71,4 @@ function sb_should_log_batch() {
     // Only log every 15th consecutive empty check (reduces spam)
     return $consecutive_empty % 15 === 1;
 }
-
-?>
 

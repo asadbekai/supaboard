@@ -293,5 +293,3 @@ function sb_captcha_get_js() {
     ";
 }
 
-?>
-

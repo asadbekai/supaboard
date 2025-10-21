@@ -187,21 +187,21 @@ function sb_security_check_rate_limit_entry($user_id, $ip, $endpoint, $window_se
     // Get or create rate limit entry
     $entry = sb_db_get('SELECT * FROM sb_security_rate_limits WHERE ' . $where . ' AND window_start > DATE_SUB(NOW(), INTERVAL ' . $window_seconds . ' SECOND)', false);
     
-    if ($entry) {
+    if ($entry && is_array($entry) && isset($entry['id'])) {
         // Update existing entry
         $new_count = intval($entry['request_count']) + 1;
         
         if ($new_count > $max_requests) {
             // Rate limit exceeded - block for window duration
             $block_until = date('Y-m-d H:i:s', time() + $window_seconds);
-            sb_db_query('UPDATE sb_security_rate_limits SET request_count = ' . $new_count . ', last_request = NOW(), blocked_until = "' . $block_until . '" WHERE id = ' . $entry['id']);
+            sb_db_query('UPDATE sb_security_rate_limits SET request_count = ' . $new_count . ', last_request = NOW(), blocked_until = "' . $block_until . '" WHERE id = ' . intval($entry['id']));
             
             sb_security_log_violation('rate_limit_exceeded', 'medium', 'Endpoint: ' . $endpoint . ', Requests: ' . $new_count . '/' . $max_requests);
             
             return $window_seconds; // Return retry_after seconds
         } else {
             // Increment counter
-            sb_db_query('UPDATE sb_security_rate_limits SET request_count = ' . $new_count . ', last_request = NOW() WHERE id = ' . $entry['id']);
+            sb_db_query('UPDATE sb_security_rate_limits SET request_count = ' . $new_count . ', last_request = NOW() WHERE id = ' . intval($entry['id']));
         }
     } else {
         // Create new entry
@@ -548,6 +548,4 @@ function sb_security_get_stats($hours = 24) {
     
     return $stats;
 }
-
-?>
 

@@ -1110,6 +1110,9 @@ function sb_get_user_from_conversation($conversation_id, $agent = false) {
 
 function sb_get_agents_ids($admins = true) {
     $agents_ids = sb_db_get('SELECT id FROM sb_users WHERE user_type = "agent"' . ($admins ? ' OR user_type = "admin"' : ''), false);
+    if (!$agents_ids || !is_array($agents_ids)) {
+        return [];
+    }
     for ($i = 0; $i < count($agents_ids); $i++) {
         $agents_ids[$i] = intval($agents_ids[$i]['id']);
     }

@@ -9,6 +9,14 @@
  *
  */
 
+// Prevent any output before JSON responses
+@ini_set('display_errors','0');
+@ini_set('log_errors','1');
+header_remove('X-Powered-By');
+
+// Start output buffering to catch any accidental output
+ob_start();
+
 header('Access-Control-Allow-Headers: *');
 
 if (file_exists('../config.php')) {
@@ -22,6 +30,13 @@ if (!isset($_POST['function'])) {
 }
 $GLOBALS['SB_LANGUAGE'] = sb_post('language');
 require_once('functions.php');
+
+// Silent include helper to prevent accidental output
+function sb_require_silent($file) {
+    ob_start();
+    require_once($file);
+    ob_end_clean();
+}
 if (sb_is_cloud()) {
     if (sb_cloud_ajax_function_forbidden($_POST['function'])) {
         die('cloud_function_forbidden');
@@ -71,7 +86,7 @@ function sb_ajax_execute() {
     
     // Load security middleware
     if (file_exists('security_middleware.php')) {
-        require_once('security_middleware.php');
+        sb_require_silent('security_middleware.php');
         
         // Security-exempt functions (don't apply security checks)
         // Only apply security to chat widget and WhatsApp message sending
@@ -855,12 +870,12 @@ function sb_ajax_execute() {
         // ==========================================================
         
         case 'verify-captcha':
-            require_once('security_captcha.php');
+            sb_require_silent('security_captcha.php');
             $result = sb_captcha_verify_and_clear(sb_post('token'), sb_post('challenge_id'));
             return sb_json_response($result);
             
         case 'get-captcha-status':
-            require_once('security_captcha.php');
+            sb_require_silent('security_captcha.php');
             $status = sb_captcha_get_status();
             return sb_json_response($status);
             
@@ -868,7 +883,7 @@ function sb_ajax_execute() {
             if (!sb_is_agent()) {
                 return sb_json_response(['error' => 'unauthorized']);
             }
-            require_once('security_middleware.php');
+            sb_require_silent('security_middleware.php');
             $filters = [
                 'severity' => sb_post('severity'),
                 'type' => sb_post('type'),
@@ -883,7 +898,7 @@ function sb_ajax_execute() {
             if (!sb_is_agent()) {
                 return sb_json_response(['error' => 'unauthorized']);
             }
-            require_once('security_middleware.php');
+            sb_require_silent('security_middleware.php');
             $stats = sb_security_get_stats(sb_post('hours', 24));
             return sb_json_response($stats);
             
@@ -891,7 +906,7 @@ function sb_ajax_execute() {
             if (!sb_is_agent()) {
                 return sb_json_response(['error' => 'unauthorized']);
             }
-            require_once('security_middleware.php');
+            sb_require_silent('security_middleware.php');
             $result = sb_security_blacklist_add(
                 sb_post('type'),
                 sb_post('value'),
@@ -904,7 +919,7 @@ function sb_ajax_execute() {
             if (!sb_is_agent()) {
                 return sb_json_response(['error' => 'unauthorized']);
             }
-            require_once('security_middleware.php');
+            sb_require_silent('security_middleware.php');
             $result = sb_security_blacklist_remove(sb_post('id'));
             return sb_json_response(['success' => $result !== false]);
             
@@ -912,7 +927,7 @@ function sb_ajax_execute() {
             if (!sb_is_agent()) {
                 return sb_json_response(['error' => 'unauthorized']);
             }
-            require_once('security_middleware.php');
+            sb_require_silent('security_middleware.php');
             $blacklist = sb_security_blacklist_get(sb_post('limit', 100), sb_post('offset', 0));
             return sb_json_response($blacklist);
             
@@ -922,12 +937,28 @@ function sb_ajax_execute() {
 }
 
 function sb_json_response($result) {
+    // Clear any output buffers to prevent pollution
+    while (ob_get_level()) {
+        ob_end_clean();
+    }
+    
+    // Set proper JSON headers
+    header('Content-Type: application/json; charset=utf-8');
+    
     if (sb_is_error($result)) {
-        return defined('SB_API') ? sb_api_error($result, false) : json_encode(['error', $result->code(), $result->function_name(), $result->message()], JSON_INVALID_UTF8_IGNORE);
+        $response = defined('SB_API') ? sb_api_error($result, false) : ['error', $result->code(), $result->function_name(), $result->message()];
     } else {
         $response = defined('SB_API') ? sb_api_success($result) : (sb_is_validation_error($result) ? ['validation-error', $result->code()] : ['success', $result]);
-        return empty($GLOBALS['SB_JSON_RAW']) ? json_encode($response, JSON_INVALID_UTF8_IGNORE) : $response;
     }
+    
+    // Handle SB_JSON_RAW mode (for ajax_calls function)
+    if (!empty($GLOBALS['SB_JSON_RAW'])) {
+        return $response; // Return raw array, don't echo
+    }
+    
+    // Normal JSON response
+    echo json_encode($response, JSON_INVALID_UTF8_IGNORE);
+    exit;
 }
 
 function sb_post($key, $default = false) {
@@ -989,6 +1020,3 @@ function sb_security($function) {
     }
     return false;
 }
-
-?>
-

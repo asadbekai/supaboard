@@ -2659,8 +2659,10 @@ function sb_automations_get() {
     $automations = sb_get_external_setting('automations', []);
     $translations = [];
     $rows = sb_db_get('SELECT name, value FROM sb_settings WHERE name LIKE "automations-translations-%"', false);
-    for ($i = 0; $i < count($rows); $i++) {
-        $translations[substr($rows[$i]['name'], -2)] = json_decode($rows[$i]['value'], true);
+    if ($rows && is_array($rows)) {
+        for ($i = 0; $i < count($rows); $i++) {
+            $translations[substr($rows[$i]['name'], -2)] = json_decode($rows[$i]['value'], true);
+        }
     }
     for ($i = 0; $i < count($types); $i++) {
         if (!$automations || !isset($automations[$types[$i]]))
