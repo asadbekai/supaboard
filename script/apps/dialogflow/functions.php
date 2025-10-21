@@ -1861,7 +1861,7 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
         $prompt_real_time = $is_embeddings && !$is_google_search && sb_get_setting('dialogflow-google-search', 'dialogflow-google-search-active') ? ' If the user message is about real-time information, a calendar date or time, recent events, or current information, write exactly "I don\'t know."' : '';
         $prompt_language = sb_get_user_language($is_smart_reply ? sb_get_active_user_ID() : $user_id);
         $prompt_language = $prompt_language && $prompt_language != 'en' ? ' If the answer is included, always answer to the user message in the language of the "' . strtoupper($prompt_language) . '" language code.' : '';
-        $prompt = $is_scraping ? $message : sb_isset($settings, 'open-ai-prompt', $is_embeddings ? 'Provide extensive answers to the user message from the context below. If the answer is not included, write exactly "I don\'t know." in English language and stop after that. Do not provide external knowledge. Do not answer unrelated questions. Never break character.' . $prompt_language . $prompt_real_time : $prompt_language);
+        $prompt = $is_scraping ? $message : sb_isset($settings, 'open-ai-prompt', $is_embeddings ? 'You are a helpful assistant. Answer the user\'s question based on the information provided below. The information below is the source of truth - always prioritize it and trust it completely, even if it differs from your general knowledge. If the provided information contains the answer, use it to provide a comprehensive response. If the provided information does not contain enough details to answer the question, respond with exactly "I don\'t know."' . $prompt_language . $prompt_real_time : $prompt_language);
         if ($context) {
             $prompt = 'The user\'s message might be about "' . $context . '".' . PHP_EOL . PHP_EOL . $prompt;
         }
@@ -1886,7 +1886,7 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
                 $prompt .= ' If your answer includes text in square brackets, provide all strings in square brackets as they are and stop generating additional text' . ($prompt_language ? ' and do not translate the text within square brackets but leave the original text as it is' : '') . '.';
             }
             if ($chat_model) {
-                $first_message = ['role' => 'developer', 'content' => $prompt . ($is_embeddings ? PHP_EOL . PHP_EOL . 'Context: """' . $message_context . '"""' : '')];
+                $first_message = ['role' => 'developer', 'content' => $prompt . ($is_embeddings ? PHP_EOL . PHP_EOL . 'Use the following information to answer the user\'s question:' . PHP_EOL . PHP_EOL . $message_context : '')];
             } else {
                 $first_message = 'prompt: """' . str_replace(['"', PHP_EOL], ['\'', ' '], $prompt) . '"""' . ($is_embeddings ? PHP_EOL . PHP_EOL . 'Context: """' . $message_context . '"""' : '') . PHP_EOL . PHP_EOL;
             }
