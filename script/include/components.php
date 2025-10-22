@@ -5,7 +5,7 @@
  * COMPONENTS.PHP
  * ==========================================================
  *
- * Library of static html components for the admin area. This file must not be executed directly. © 2017-2025 board.support. All rights reserved.
+ * Library of static html components for the admin area. This file must not be executed directly. ï¿½ 2017-2025 board.support. All rights reserved.
  *
  */
 
@@ -567,6 +567,20 @@ function sb_component_admin() {
                             echo '<a id="sb-settings"><span>' . sb_('Settings') . '</span></a>';
                         }
                         ?>
+                           <div class="sb-language-toggle">
+                               <?php
+                               $admin_lang = sb_get_user_extra(sb_get_active_user_ID(), 'admin_language') ?: sb_get_admin_language() ?: 'en';
+                               if ($admin_lang == 'it') {
+                                   echo '<a class="sb-language-flag-btn" data-lang="en" title="Switch to English">';
+                                   echo '<img src="' . SB_URL . '/media/flags/it.png" alt="IT" />';
+                                   echo '</a>';
+                               } else {
+                                   echo '<a class="sb-language-flag-btn" data-lang="it" title="Switch to Italian">';
+                                   echo '<img src="' . SB_URL . '/media/flags/en.png" alt="EN" />';
+                                   echo '</a>';
+                               }
+                               ?>
+                           </div>
                     </div>
                 </div>
                 <div class="sb-admin-nav-right sb-menu-mobile">

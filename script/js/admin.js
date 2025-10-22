@@ -8,6 +8,11 @@
  * 
  */
 
+console.log('=== ADMIN.JS FILE LOADED ===');
+console.log('Current time:', new Date());
+console.log('Window object exists:', typeof window !== 'undefined');
+console.log('Document object exists:', typeof document !== 'undefined');
+
 'use strict';
 
 (function ($) {
@@ -9521,6 +9526,31 @@
             });
         }, 3600000);
     }
+        // Language toggle functionality
+        $(document).on('click', '.sb-language-flag-btn', function(e) {
+            e.preventDefault();
+            var lang = $(this).data('lang');
+            
+            console.log('Language flag clicked:', lang);
+            
+            // Store language preference and reload
+            SBF.ajax({
+                function: 'update-user',
+                user_id: SB_ACTIVE_AGENT['id'],
+                settings: {},
+                settings_extra: {
+                    admin_language: [lang, 'Admin Language']
+                }
+            }, function(response) {
+                console.log('Language update response:', response);
+                // Check if response is successful (either true or array with success data)
+                if (response === true || (Array.isArray(response) && response.length > 0)) {
+                    // Reload page to apply new language
+                    location.reload();
+                }
+            });
+        });
+
 }(jQuery));
 
 // tinyColorPicker v1.1.1 2016-08-30 

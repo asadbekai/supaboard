@@ -506,7 +506,8 @@ function sb_init_translations() {
         }
         $is_admin = sb_is_agent();
         $language = $is_admin ? sb_get_admin_language() : sb_get_user_language(sb_get_active_user_ID());
-        if (($language && $language != 'en') && ($is_admin || isset($_GET['lang']) || $is_init || (sb_get_setting('dialogflow-multilingual-translation') || sb_get_multi_setting('google', 'google-multilingual-translation')))) { // Deprecated: sb_get_setting('dialogflow-multilingual-translation')
+        $has_admin_language_preference = $is_admin && sb_get_user_extra(sb_get_active_user_ID(), 'admin_language');
+        if (($language && $language != 'en') && ($is_admin || $has_admin_language_preference || isset($_GET['lang']) || $is_init || (sb_get_setting('dialogflow-multilingual-translation') || sb_get_multi_setting('google', 'google-multilingual-translation')))) { // Deprecated: sb_get_setting('dialogflow-multilingual-translation')
             switch ($language) {
                 case 'nn':
                 case 'nb':
@@ -667,7 +668,15 @@ function sb_get_user_language($user_id = false, $allow_browser_language = false)
 }
 
 function sb_get_admin_language($user_id = false) {
-    $language = defined('SB_ADMIN_LANG') ? trim(strtolower(SB_ADMIN_LANG)) : (sb_get_setting('admin-auto-translations') ? trim(strtolower(sb_get_user_language($user_id ? $user_id : sb_get_active_user_ID()))) : false);
+    $user_id = $user_id ? $user_id : sb_get_active_user_ID();
+    
+    // Check for stored admin language preference first
+    $stored_lang = sb_get_user_extra($user_id, 'admin_language');
+    if ($stored_lang) {
+        return $stored_lang;
+    }
+    
+    $language = defined('SB_ADMIN_LANG') ? trim(strtolower(SB_ADMIN_LANG)) : (sb_get_setting('admin-auto-translations') ? trim(strtolower(sb_get_user_language($user_id))) : false);
     return $language && ($language != 'en' || defined('SB_CLOUD_DEFAULT_LANGUAGE_CODE')) ? $language : sb_defined('SB_CLOUD_DEFAULT_LANGUAGE_CODE', $language);
 }
 
