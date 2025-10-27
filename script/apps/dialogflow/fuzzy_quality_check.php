@@ -21,6 +21,22 @@ function sb_analyze_user_question($user_message) {
         return ['is_technical' => false, 'complexity' => 0, 'indicators' => []];
     }
     
+    // Ensure user_message is a string - handle arrays or objects
+    if (is_array($user_message)) {
+        // If it's an array, try to extract the user prompt or convert to string
+        if (isset($user_message['user_prompt'])) {
+            $user_message = $user_message['user_prompt'];
+        } else if (isset($user_message[0])) {
+            $user_message = $user_message[0];
+        } else {
+            $user_message = json_encode($user_message);
+        }
+    } else if (is_object($user_message)) {
+        $user_message = json_encode($user_message);
+    } else if (!is_string($user_message)) {
+        $user_message = (string) $user_message;
+    }
+    
     $message_lower = strtolower($user_message);
     $complexity = 0;
     $indicators = [];
@@ -556,4 +572,3 @@ function sb_open_ai_is_valid_fuzzy($message) {
 }
 
 ?>
-

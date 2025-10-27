@@ -2263,7 +2263,14 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
     }
     
     // ✅ FUZZY LOGIC: Use intelligent quality checking instead of simple validation
-    list($is_quality_response, $quality_score, $quality_reasons) = sb_ai_response_quality_check($response, sb_isset($message, 'user_prompt', $message));
+    $user_prompt = sb_isset($message, 'user_prompt', $message);
+    // Ensure user_prompt is a string for quality checking
+    if (is_array($user_prompt) && isset($user_prompt['user_prompt'])) {
+        $user_prompt = $user_prompt['user_prompt'];
+    } else if (is_array($user_prompt)) {
+        $user_prompt = is_string($message) ? $message : '';
+    }
+    list($is_quality_response, $quality_score, $quality_reasons) = sb_ai_response_quality_check($response, $user_prompt);
     $unknow_answer = !$is_quality_response;
     
     if (!$is_quality_response && sb_is_debug()) {
@@ -2286,6 +2293,16 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
             return $response && !$unknow_answer ? [true, $response, $token, $extra_response, $SB_OPEN_AI_PLAYGROUND, $client_side_payload, $attachments_response, $payload] : [false, false];
         }
         $message_ = sb_isset($message, 'user_prompt', $message);
+        // Ensure message_ is a string for strlen()
+        if (is_array($message_)) {
+            if (isset($message_['user_prompt'])) {
+                $message_ = $message_['user_prompt'];
+            } else {
+                $message_ = is_string($message) ? $message : '';
+            }
+        } else if (!is_string($message_)) {
+            $message_ = (string) $message_;
+        }
         if (empty($SB_OPEN_AI_RECURSION_CHECK) && !$is_google_search && $unknow_answer && strlen($message_) > 4) {
             $google_search_settings = sb_get_setting('dialogflow-google-search');
             $SB_OPEN_AI_RECURSION_CHECK = true;
@@ -5007,7 +5024,9 @@ function sb_machinery_assistant_message($message, $conversation_id = false, $ext
         $response_text = $response['prompt'];
         
         // ✅ FUZZY LOGIC: Check response quality
-        list($is_quality_response, $quality_score, $quality_reasons) = sb_ai_response_quality_check($response_text, $message);
+        // Ensure message is a string for quality checking
+        $user_message = is_string($message) ? $message : (string) $message;
+        list($is_quality_response, $quality_score, $quality_reasons) = sb_ai_response_quality_check($response_text, $user_message);
         
         // Log response with preview (truncated to 100 chars)
         $response_preview = strlen($response_text) > 100 ? substr($response_text, 0, 100) . '...' : $response_text;
