@@ -45,9 +45,10 @@ sapienta-support-board/
 
 ### Method 1: Docker Installation (Recommended)
 
-1. **Clone Repository**
+1. **Access Repository**
    ```bash
-   git clone https://github.com/sapienta/support-board.git
+   # Contact support for repository access
+   # git clone https://your-private-repo-url/sapienta-support-board.git
    cd support-board
    ```
 
@@ -79,7 +80,9 @@ sapienta-support-board/
 
 1. **Download & Extract**
    ```bash
+   # Download from authorized source (requires license)
    wget https://releases.sapienta.ai/support-board-latest.zip
+   # Or extract from provided installation package
    unzip support-board-latest.zip -d /var/www/html/
    ```
 
@@ -145,7 +148,8 @@ curl -sSL https://install.sapienta.ai/deploy.sh | bash
 
 **Heroku**
 ```bash
-git clone https://github.com/sapienta/support-board.git
+# Requires private repository access
+git clone https://your-private-repo-url/sapienta-support-board.git
 cd support-board
 heroku create your-app-name
 git push heroku main
@@ -181,7 +185,21 @@ After installation, configure these essential services in order:
 Navigate to **Settings → Apps → WhatsApp**
 
 #### Cloud API Settings
-![WhatsApp Configuration](https://via.placeholder.com/600x200/f8f9fa/6c757d?text=WhatsApp+Cloud+API+Settings)
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    WhatsApp Configuration                   │
+├─────────────────────────────────────────────────────────────┤
+│ Secret Key:        [Enter Meta Business Secret Key]        │
+│ Configuration URL: [Get configuration URL] 📋             │
+│                                                             │
+│ Phone Numbers:                                              │
+│ ├─ Label:           [Customer Support]                      │
+│ ├─ Phone Number ID: [123456789012345]                      │
+│ ├─ Business Acc ID: [Your WABA ID]                         │
+│ └─ Token:           [Access Token from Meta]               │
+└─────────────────────────────────────────────────────────────┘
+```
 
 **Step 1: Basic Setup**
 - **Secret Key**: Enter your Meta Business secret key (from Meta Business Manager)
@@ -213,10 +231,10 @@ Configure fallback templates for when messages fail:
 
 ### 2. Sapienta AI Configuration
 
-Navigate to **Settings → Apps → Artificial Intelligence**
+Navigate to **Settings → Apps → Sapienta AI** (or **Settings → AI & Chatbots**)
 
 #### Sapienta AI Settings
-![Sapienta AI Configuration](https://via.placeholder.com/600x300/e3f2fd/1976d2?text=Sapienta+AI+Configuration)
+
 
 **API Configuration**
 - **External Endpoint URL**: `https://sb-dev.sapienta.ai/api/ai` (or your custom endpoint)
@@ -256,10 +274,10 @@ Navigate to **Settings → Apps → Artificial Intelligence**
 
 ### 3. AI Assistant Configuration
 
-Navigate to **Settings → Apps → Artificial Intelligence → AI Assistant**
+Navigate to **Settings → Apps → Sapienta AI → AI Assistant**
 
 #### Secondary AI Setup
-![AI Assistant Configuration](https://via.placeholder.com/600x200/f3e5f5/7b1fa2?text=AI+Assistant+Configuration)
+
 
 **Basic Configuration**
 - **API Key**: Secondary AI provider key (optional)
@@ -359,10 +377,10 @@ Configure SMTP for email alerts:
 
 ### Getting Help
 - **Live Demo**: [https://sb-dev.sapienta.ai](https://sb-dev.sapienta.ai)
-- **Documentation**: [https://board.support/docs](https://board.support/docs)
+- **Private Documentation**: Contact support for access
 - **WhatsApp Setup**: [Meta Business Help Center](https://business.facebook.com/help)
-- **API Status**: [https://sb-dev.sapienta.ai/status](https://sb-dev.sapienta.ai/status)
-- **Support Portal**: [https://sb-dev.sapienta.ai/support](https://sb-dev.sapienta.ai/support)
+- **Technical Support**: dev@sapienta.ai
+- **Commercial Inquiries**: sales@sapienta.ai
 
 ### Configuration Backup
 - **Export Settings**: Settings → Miscellaneous → Export Settings
@@ -423,34 +441,15 @@ php script/migrations/migrate.php
 php script/migrations/status.php
 ```
 
-## 🤝 Contributing
-
-We welcome contributions! Please see our [Contributing Guide](CONTRIBUTING.md) for details.
-
-### Development Setup
-```bash
-git clone https://github.com/sapienta/support-board.git
-cd support-board
-composer install
-npm install
-docker-compose -f docker-compose.dev.yml up -d
-```
-
-### Running Tests
-```bash
-# PHP Unit Tests
-./vendor/bin/phpunit tests/
-
-# JavaScript Tests  
-npm test
-
-# Integration Tests
-./tests/integration/run.sh
-```
 
 ## 📄 License
 
-This project is licensed under a Commercial License. See [LICENSE](LICENSE) file for details.
+This is a **private commercial project** with restricted access. 
+
+- **Commercial License**: Proprietary software
+- **Access**: By invitation/purchase only
+- **Distribution**: Not permitted without authorization
+- **Usage**: Licensed customers only
 
 For licensing inquiries, contact: [licensing@sapienta.ai](mailto:licensing@sapienta.ai)
 
@@ -473,4 +472,4 @@ For licensing inquiries, contact: [licensing@sapienta.ai](mailto:licensing@sapie
 
 **🔗 Live Demo**: [https://sb-dev.sapienta.ai](https://sb-dev.sapienta.ai)
 
-For immediate assistance, check the built-in help system in your dashboard or visit our [support portal](https://sb-dev.sapienta.ai/support).
+For immediate assistance, check the built-in help system in your dashboard or contact technical support at dev@sapienta.ai.
