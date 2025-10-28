@@ -482,7 +482,6 @@ function sb_component_admin() {
     $apps = [
         ['SB_WP', 'wordpress', 'WordPress'],
         ['SB_DIALOGFLOW', 'dialogflow', 'Artificial Intelligence', 'Connect smart chatbots and automate conversations by using one of the most advanced forms of artificial intelligence in the world.'],
-        ['SB_TICKETS', 'tickets', 'Tickets', 'Provide help desk support to your customers by including a ticket area, with all chat features included, on any web page in seconds.'],
         ['SB_MESSENGER', 'messenger', 'Messenger', 'Read, manage and reply to all messages sent to your Facebook pages and Instagram accounts directly from {R}.'],
         ['SB_WHATSAPP', 'whatsapp', 'WhatsApp', 'Lets your users reach you via WhatsApp. Read and reply to all messages sent to your WhatsApp Business account directly from {R}.'],
         ['SB_TWITTER', 'twitter', 'Twitter', 'Lets your users reach you via Twitter. Read and reply to messages sent to your Twitter account directly from {R}.'],
@@ -1196,17 +1195,8 @@ function sb_component_admin() {
                                     <li id="tab-notifications">
                                         <?php echo $disable_translations ? 'Notifications' : sb_('Notifications') ?>
                                     </li>
-                                    <li id="tab-users">
-                                        <?php echo $disable_translations ? 'Users' : sb_('Users') ?>
-                                    </li>
                                     <li id="tab-design">
                                         <?php echo $disable_translations ? 'Design' : sb_('Design') ?>
-                                    </li>
-                                    <li id="tab-messages">
-                                        <?php echo $disable_translations ? 'Messages & Forms' : sb_('Messages & Forms') ?>
-                                    </li>
-                                    <li id="tab-various">
-                                        <?php echo $disable_translations ? 'Miscellaneous' : sb_('Miscellaneous') ?>
                                     </li>
                                     <?php
                                     for ($i = 0; $i < count($apps); $i++) {
@@ -1217,12 +1207,6 @@ function sb_component_admin() {
                                     ?>
                                     <li id="tab-apps">
                                         <?php echo $disable_translations ? 'Apps' : sb_('Apps') ?>
-                                    </li>
-                                    <li id="tab-articles">
-                                        <?php echo $disable_translations ? 'Articles' : sb_('Articles') ?>
-                                    </li>
-                                    <li id="tab-automations">
-                                        <?php echo $disable_translations ? 'Automations' : sb_('Automations') ?>
                                     </li>
                                     <li id="tab-translations">
                                         <?php echo $disable_translations ? 'Translations' : sb_('Translations') ?>
@@ -1240,90 +1224,9 @@ function sb_component_admin() {
                                     <?php sb_populate_settings('notifications', $sb_settings) ?>
                                 </div>
                                 <div>
-                                    <?php sb_populate_settings('users', $sb_settings) ?>
-                                </div>
-                                <div>
                                     <?php sb_populate_settings('design', $sb_settings) ?>
                                 </div>
-                                <div>
-                                    <?php sb_populate_settings('messages', $sb_settings) ?>
-                                </div>
-                                <div>
-                                    <?php sb_populate_settings('miscellaneous', $sb_settings) ?>
-                                </div>
                                 <?php sb_apps_area($apps, $cloud_active_apps) ?>
-                                <div>
-                                    <?php sb_populate_settings('articles', $sb_settings) ?>
-                                </div>
-                                <div>
-                                    <div class="sb-automations-area">
-                                        <div class="sb-select">
-                                            <p data-value="messages">
-                                                <?php sb_e('Messages') ?>
-                                            </p>
-                                            <ul>
-                                                <li data-value="messages" class="sb-active">
-                                                    <?php sb_e('Messages') ?>
-                                                </li>
-                                                <li data-value="emails">
-                                                    <?php sb_e('Emails') ?>
-                                                </li>
-                                                <?php if ($sms)
-                                                    echo '<li data-value="sms">' . sb_('Text messages') . '</li>' ?>
-                                                    <li data-value="popups">
-                                                    <?php sb_e('Pop-ups') ?>
-                                                </li>
-                                                <li data-value="design">
-                                                    <?php sb_e('Design') ?>
-                                                </li>
-                                                <li data-value="more">
-                                                    <?php sb_e('More') ?>
-                                                </li>
-                                            </ul>
-                                        </div>
-                                        <div class="sb-inner-tab sb-tab">
-                                            <div class="sb-nav sb-nav-only">
-                                                <ul></ul>
-                                                <div class="sb-add-automation sb-btn sb-icon">
-                                                    <i class="sb-icon-plus"></i>
-                                                    <?php sb_e('Add new automation') ?>
-                                                </div>
-                                            </div>
-                                            <div class="sb-content sb-hide">
-                                                <div class="sb-automation-values">
-                                                    <h2 class="sb-language-switcher-cnt">
-                                                        <?php sb_e('Name') ?>
-                                                    </h2>
-                                                    <div class="sb-setting sb-type-text">
-                                                        <div>
-                                                            <input data-id="name" type="text" />
-                                                        </div>
-                                                    </div>
-                                                    <h2>
-                                                        <?php sb_e('Message') ?>
-                                                    </h2>
-                                                    <div class="sb-setting sb-type-textarea">
-                                                        <div>
-                                                            <textarea data-id="message"></textarea>
-                                                        </div>
-                                                    </div>
-                                                    <div class="sb-automation-extra"></div>
-                                                </div>
-                                                <div class="sb-automation-conditions">
-                                                    <hr />
-                                                    <h2>
-                                                        <?php sb_e('Conditions') ?>
-                                                    </h2>
-                                                    <div class="sb-conditions"></div>
-                                                    <div class="sb-add-condition sb-btn sb-icon">
-                                                        <i class="sb-icon-plus"></i>
-                                                        <?php sb_e('Add condition') ?>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
                                 <div>
                                     <div class="sb-translations sb-tab">
                                         <div class="sb-nav sb-nav-only">

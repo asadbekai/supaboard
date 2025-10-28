@@ -31,12 +31,7 @@
       "title": "Hide chat outside of office hours",
       "content": "Disable and hide the chat widget outside of scheduled office hours."
     },
-    {
-      "type": "checkbox",
-      "id": "chat-offline-disable",
-      "title": "Hide chat if no agents online",
-      "content": "Disable and hide the chat widget if all agents are offline."
-    },
+   
     {
       "type": "select",
       "id": "front-auto-translations",
@@ -102,131 +97,8 @@
       "id": "auto-open",
       "title": "Open automatically",
       "content": "Open the chat window automatically when a new message is received."
-    },
-    {
-      "type": "checkbox",
-      "id": "disable-uploads",
-      "title": "Disable uploads",
-      "content": "Disable file uploading capabilities within the chat."
-    },
-    {
-      "type": "checkbox",
-      "id": "disable-voice-messages",
-      "title": "Disable voice messages",
-      "content": "Disable voice message capabilities within the chat."
-    },
-    {
-      "type": "checkbox",
-      "id": "close-chat",
-      "title": "Close chat",
-      "content": "Allow the user to archive a conversation and hide archived conversations."
-    },
-    {
-      "type": "checkbox",
-      "id": "chat-manual-init",
-      "title": "Manual initialization",
-      "content": "Disable auto-initialization of the chat widget. When this setting is active you must initialize the chat widget with a custom JavaScript API code written by you. If the chat doesn't appear and this setting is enabled, disable it."
-    },
-    {
-      "type": "multi-input",
-      "id": "agents-menu",
-      "title": "Agents menu",
-      "content": "Show the agents menu in the dashboard and force the user to choose an agent to start a conversation.",
-      "value": [
-        {
-          "type": "checkbox",
-          "id": "agents-menu-active",
-          "title": "Active"
-        },
-        {
-          "type": "checkbox",
-          "id": "agents-menu-force-one",
-          "title": "One conversation per agent"
-        },
-        {
-          "type": "checkbox",
-          "id": "agents-menu-online-only",
-          "title": "Display online agents only"
-        },
-        {
-          "type": "text",
-          "id": "agents-menu-title",
-          "title": "Dashboard title"
-        }
-      ]
-    },
-    {
-      "type": "multi-input",
-      "id": "messaging-channels",
-      "title": "Messaging channels",
-      "content": "Allow users to contact you via their favorite messaging apps.",
-      "value": [
-        {
-          "type": "checkbox",
-          "id": "messaging-channels-active",
-          "title": "Active"
-        },
-        {
-          "type": "text",
-          "id": "messaging-channels-title",
-          "title": "Dashboard title"
-        },
-        {
-          "type": "text",
-          "id": "messaging-channels-wa",
-          "title": "WhatsApp"
-        },
-        {
-          "type": "text",
-          "id": "messaging-channels-fb",
-          "title": "Messenger"
-        },
-        {
-          "type": "text",
-          "id": "messaging-channels-ig",
-          "title": "Instagram"
-        },
-        {
-          "type": "text",
-          "id": "messaging-channels-tw",
-          "title": "Twitter"
-        },
-        {
-          "type": "text",
-          "id": "messaging-channels-tg",
-          "title": "Telegram"
-        },
-        {
-          "type": "text",
-          "id": "messaging-channels-vb",
-          "title": "Viber"
-        },
-        {
-          "type": "text",
-          "id": "messaging-channels-za",
-          "title": "Zalo"
-        },
-        {
-          "type": "text",
-          "id": "messaging-channels-ln",
-          "title": "LINE"
-        },
-        {
-          "type": "text",
-          "id": "messaging-channels-wc",
-          "title": "WeChat"
-        },
-        {
-          "type": "text",
-          "id": "messaging-channels-em",
-          "title": "Email"
-        },
-        {
-          "type": "text",
-          "id": "messaging-channels-tk",
-          "title": "Ticket"
-        }
-      ]
+    
+    
     }
   ],
   "messages": [
@@ -588,25 +460,6 @@
     },
     {
       "type": "checkbox",
-      "id": "admin-auto-translations",
-      "title": "Automatically translate admin area",
-      "content": "Automatically translate the admin area to match the agent profile language or browser language.",
-      "help": "https://board.support/docs/#multilingual-admin"
-    },
-    {
-      "type": "checkbox",
-      "id": "admin-disable-settings-translations",
-      "title": "Do not translate settings area",
-      "content": "Activate this option if you don't want to translate the settings area."
-    },
-    {
-      "type": "checkbox",
-      "id": "admin-auto-archive",
-      "title": "Automatically archive conversations",
-      "content": "Archive automatically the conversations marked as read every 24h."
-    },
-    {
-      "type": "checkbox",
       "id": "order-by-date",
       "title": "Sort conversations by date",
       "content": "Always sort conversations by date in the admin area."
@@ -655,200 +508,10 @@
       ]
     },
     {
-      "type": "repeater",
-      "id": "supervisors",
-      "title": "Supervisors",
-      "content": "Set which actions to allow supervisors.",
-      "help": "https://board.support/docs/#agents",
-      "items": [
-        {
-          "type": "text",
-          "id": "supervisor-id",
-          "name": "Admin IDs"
-        },
-        {
-          "type": "checkbox",
-          "id": "supervisor-users-area",
-          "name": "Users area"
-        },
-        {
-          "type": "checkbox",
-          "id": "supervisor-settings-area",
-          "name": "Settings area"
-        },
-        {
-          "type": "checkbox",
-          "id": "supervisor-reports-area",
-          "name": "Reports area"
-        },
-        {
-          "type": "checkbox",
-          "id": "supervisor-articles-area",
-          "name": "Articles area"
-        },
-        {
-          "type": "checkbox",
-          "id": "supervisor-edit-user",
-          "name": "Edit user"
-        },
-        {
-          "type": "checkbox",
-          "id": "supervisor-agents-tab",
-          "name": "Agents and admins tab"
-        },
-        {
-          "type": "checkbox",
-          "id": "supervisor-delete-conversation",
-          "name": "Delete conversation"
-        },
-        {
-          "type": "checkbox",
-          "id": "supervisor-delete-message",
-          "name": "Delete message"
-        },
-        {
-          "type": "checkbox",
-          "id": "supervisor-send-message",
-          "name": "Send message"
-        }
-      ]
-    },
-    {
       "type": "checkbox",
       "id": "show-profile-images-admin",
       "title": "Show profile images",
       "content": "Show the profile image of agents and users within the conversation."
-    },
-    {
-      "type": "multi-input",
-      "id": "disable",
-      "title": "Disable features",
-      "content": "Disable any features that you don't need.",
-      "value": [
-        {
-          "type": "checkbox",
-          "id": "disable-channels-filter",
-          "title": "Channels filter"
-        },
-        {
-          "type": "checkbox",
-          "id": "disable-filters",
-          "title": "Filters"
-        },
-        {
-          "type": "checkbox",
-          "id": "disable-attachments",
-          "title": "Attachments list"
-        },
-        {
-          "type": "checkbox",
-          "id": "disable-tags",
-          "title": "Tags"
-        },
-        {
-          "type": "checkbox",
-          "id": "disable-notes",
-          "title": "Notes"
-        }
-      ]
-    },
-    {
-      "type": "multi-input",
-      "id": "notes-settings",
-      "title": "Notes settings",
-      "content": "Manage the notes settings.",
-      "help": "https://board.support/docs/#notes",
-      "value": [
-        {
-          "type": "checkbox",
-          "id": "notes-hide-name",
-          "title": "Hide note information"
-        }
-      ]
-    },
-    {
-      "type": "multi-input",
-      "id": "tags-settings",
-      "title": "Tags settings",
-      "content": "Manage the tags settings.",
-      "help": "https://board.support/docs/#tags",
-      "value": [
-        {
-          "type": "checkbox",
-          "id": "tags-show",
-          "title": "Display in conversation list"
-        },
-        {
-          "type": "checkbox",
-          "id": "tags-starred",
-          "title": "Starred tag"
-        }
-      ]
-    },
-    {
-      "type": "repeater",
-      "id": "tags",
-      "title": "Tags",
-      "content": "Add and manage tags.",
-      "help": "https://board.support/docs/#tags",
-      "items": [
-        {
-          "type": "text",
-          "name": "Name",
-          "id": "tag-name"
-        },
-        {
-          "type": "color-palette",
-          "name": "Color",
-          "id": "tag-color"
-        }
-      ]
-    },
-    {
-      "type": "multi-input",
-      "id": "transcript",
-      "title": "Transcript",
-      "content": "Transcript settings.",
-      "help": "https://board.support/docs/#transcript",
-      "value": [
-        {
-          "type": "select",
-          "id": "transcript-type",
-          "title": "Type",
-          "value": [
-            [ "csv", "CSV" ],
-            [ "txt", "Text" ]
-          ]
-        },
-        {
-          "type": "select",
-          "id": "transcript-action",
-          "title": "Button action",
-          "value": [
-            [ "download", "Download" ],
-            [ "email", "Send to user's email" ]
-          ]
-        },
-        {
-          "type": "textarea",
-          "id": "transcript-message",
-          "title": "Message"
-        }
-      ]
-    },
-    {
-      "type": "repeater",
-      "id": "user-table-extra-columns",
-      "title": "Users table additional columns",
-      "content": "Displays additional columns in the user table. Enter the name of the fields to add.",
-      "help": "https://board.support/docs/#user-table-extra-columns",
-      "items": [
-        {
-          "type": "text",
-          "name": "Name",
-          "id": "user-table-extra-slug"
-        }
-      ]
     },
     {
       "type": "repeater",
@@ -868,25 +531,6 @@
           "id": "reply-text"
         }
       ]
-    },
-    {
-      "type": "text",
-      "id": "custom-js",
-      "title": "Custom JS",
-      "content": "Enter the URL of a .js file, to load it automatically in the admin area."
-    },
-    {
-      "type": "text",
-      "id": "custom-css",
-      "title": "Custom CSS",
-      "content": "Enter the URL of a .css file, to load it automatically in the admin area."
-    },
-    {
-      "type": "text",
-      "id": "manifest-url",
-      "title": "Manifest file URL",
-      "content": "Use this option to change the PWA icon. See the docs for more details.",
-      "help": "https://board.support/docs/#pwa"
     },
     {
       "type": "color",
@@ -998,19 +642,7 @@
         }
       ]
     },
-    {
-      "type": "checkbox",
-      "id": "online-users-notification",
-      "title": "Online users notification",
-      "content": "Show a notification and play a sound when a new user is online.",
-      "help": "https://board.support/docs/#users-info"
-    },
-    {
-      "type": "checkbox",
-      "id": "away-mode",
-      "title": "Away mode",
-      "content": "Set the offline status automatically when the agent or admin remains inactive in the admin area for at least 10 minutes."
-    },
+    
     {
       "type": "select",
       "id": "desktop-notifications",
@@ -1060,45 +692,6 @@
           "type": "checkbox",
           "id": "push-notifications-users-active",
           "title": "Active for users"
-        },
-        {
-          "type": "text",
-          "id": "push-notifications-id",
-          "title": "Instance ID"
-        },
-        {
-          "type": "password",
-          "id": "push-notifications-key",
-          "title": "Secret key"
-        },
-        {
-          "type": "text",
-          "id": "push-notifications-sw-url",
-          "title": "Service Worker URL"
-        },
-        {
-          "type": "text",
-          "id": "push-notifications-onesignal-app-id",
-          "title": "App ID"
-        },
-        {
-          "type": "password",
-          "id": "push-notifications-onesignal-api-key",
-          "title": "API key"
-        },
-        {
-          "type": "button",
-          "id": "push-notifications-sw-path",
-          "title": "Service Worker path",
-          "button-text": "Get Service Worker path",
-          "button-url": "#"
-        },
-        {
-          "type": "button",
-          "id": "push-notifications-btn",
-          "title": "Subscribe",
-          "button-text": "Subscribe",
-          "button-url": "#"
         }
       ]
     },
@@ -1109,26 +702,8 @@
       "content": "Send an email to an agent when a user replies and the agent is offline. An email is automatically sent to all agents for new conversations.",
       "help": "https://board.support/docs/#email"
     },
-    {
-      "type": "checkbox",
-      "id": "notify-user-email",
-      "title": "User email notifications",
-      "content": "Send an email to the user when an agent replies and the user is offline.",
-      "help": "https://board.support/docs/#email"
-    },
-    {
-      "type": "checkbox",
-      "id": "stop-notify-admins",
-      "title": "Do not send email notifications to admins",
-      "content": "Prevent admins from receiving email notifications."
-    },
-    {
-      "type": "checkbox",
-      "id": "notify-email-cron",
-      "title": "Email notifications via cron job",
-      "content": "Enable this option if email notifications are sent via cron job.",
-      "help": "https://board.support/docs/#email-cron"
-    },
+  
+ 
     {
       "type": "multi-input",
       "setting": "emails",
@@ -1166,230 +741,6 @@
           "title": "Content"
         }
       ]
-    },
-    {
-      "type": "input-button",
-      "id": "test-email-user",
-      "title": "Send a user email notification",
-      "content": "Send an email notification to the provided email address.",
-      "button-text": "Send email"
-    },
-    {
-      "type": "input-button",
-      "id": "test-email-agent",
-      "title": "Send an agent email notification",
-      "content": "Send an email notification to the provided email address.",
-      "button-text": "Send email"
-    },
-    {
-      "type": "multi-input",
-      "id": "email-server",
-      "title": "SMTP",
-      "content": "Outgoing SMTP server information.",
-      "value": [
-        {
-          "type": "text",
-          "id": "email-server-host",
-          "title": "Host"
-        },
-        {
-          "type": "text",
-          "id": "email-server-user",
-          "title": "Username"
-        },
-        {
-          "type": "password",
-          "id": "email-server-password",
-          "title": "Password"
-        },
-        {
-          "type": "number",
-          "id": "email-server-port",
-          "title": "Port"
-        },
-        {
-          "type": "text",
-          "id": "email-server-from",
-          "title": "Sender email"
-        },
-        {
-          "type": "text",
-          "id": "email-sender-name",
-          "title": "Sender name"
-        },
-        {
-          "type": "button",
-          "id": "email-server-troubleshoot",
-          "title": "Troubleshoot",
-          "button-url": "#",
-          "button-text": "Troubleshoot problems"
-        }
-      ]
-    },
-    {
-      "type": "repeater",
-      "id": "email-piping",
-      "title": "Email piping",
-      "content": "Email piping server information and more settings.",
-      "help": "https://board.support/docs/#email-piping",
-      "items": [
-        {
-          "type": "checkbox",
-          "id": "email-piping-active",
-          "name": "Active"
-        },
-        {
-          "type": "text",
-          "id": "email-piping-host",
-          "name": "Host"
-        },
-        {
-          "type": "text",
-          "id": "email-piping-user",
-          "name": "Username"
-        },
-        {
-          "type": "password",
-          "id": "email-piping-password",
-          "name": "Password"
-        },
-        {
-          "type": "select",
-          "id": "email-piping-port",
-          "name": "Port",
-          "value": [
-            [ 993, 993 ],
-            [ 995, 995 ],
-            [ 110, 110 ],
-            [ 143, 143 ]
-          ]
-        },
-        {
-          "type": "checkbox",
-          "id": "email-piping-delimiter",
-          "name": "Delimiter"
-        },
-        {
-          "type": "checkbox",
-          "id": "email-piping-all",
-          "name": "Convert all emails"
-        },
-        {
-          "type": "checkbox",
-          "id": "email-piping-one-conversation",
-          "name": "One conversation per user"
-        },
-        {
-          "type": "checkbox",
-          "id": "email-piping-disable-cron",
-          "name": "Disable cron job"
-        },
-        {
-          "type": "number",
-          "id": "email-piping-department",
-          "name": "Department ID"
-        },
-        {
-          "type": "text",
-          "id": "email-piping-filters",
-          "name": "Filters"
-        },
-        {
-          "type": "button",
-          "id": "email-piping-sync",
-          "name": "Synchronize emails",
-          "button-url": "#",
-          "button-text": "Synchronize now"
-        }
-      ]
-    },
-    {
-      "type": "textarea",
-      "setting": "emails",
-      "id": "email-signature",
-      "title": "Email signature",
-      "content": "Set the default email signature that will be appended to automated emails and direct emails.",
-      "multilingual": true
-    },
-    {
-      "type": "textarea",
-      "setting": "emails",
-      "id": "email-header",
-      "title": "Email header",
-      "content": "Set the default email header that will be prepended to automated emails and direct emails.",
-      "multilingual": true
-    },
-    {
-      "type": "multi-input",
-      "id": "sms",
-      "title": "Text message notifications",
-      "content": "Enter your Twilio account details. You can use text and the following merge fields: {message}, {recipient_name}, {sender_name}, {recipient_email}, {sender_email}, {conversation_url_parameter}.",
-      "help": "https://board.support/docs/#sms",
-      "value": [
-        {
-          "type": "checkbox",
-          "id": "sms-active-agents",
-          "title": "Active for agents"
-        },
-        {
-          "type": "checkbox",
-          "id": "sms-active-users",
-          "title": "Active for users"
-        },
-        {
-          "type": "text",
-          "id": "sms-user",
-          "title": "Account SID"
-        },
-        {
-          "type": "password",
-          "id": "sms-token",
-          "title": "Token"
-        },
-        {
-          "type": "text",
-          "id": "sms-sender",
-          "title": "Sender number"
-        },
-        {
-          "type": "textarea",
-          "id": "sms-message-agent",
-          "title": "Agent message template"
-        },
-        {
-          "type": "textarea",
-          "id": "sms-message-user",
-          "title": "User message template"
-        },
-        {
-          "type": "button",
-          "id": "sms-btn",
-          "title": "Configuration URL",
-          "button-text": "Get configuration URL",
-          "button-url": "#"
-        }
-      ]
-    },
-    {
-      "type": "input-button",
-      "id": "test-sms-user",
-      "title": "Send a user text message notification",
-      "content": "Send a text message to the provided phone number.",
-      "button-text": "Send text message"
-    },
-    {
-      "type": "input-button",
-      "id": "test-sms-agent",
-      "title": "Send an agent text message notification",
-      "content": "Send a text message to the provided phone number.",
-      "button-text": "Send text message"
-    },
-    {
-      "type": "upload-image",
-      "id": "notifications-icon",
-      "title": "Notifications icon",
-      "content": "Set the default notifications icon. The icon will be used as a profile image if the user doesn't have one.",
-      "background-size": "auto 64px"
     }
   ],
   "users": [

@@ -1307,11 +1307,8 @@ function sb_ai_is_manual_sync($source) {
         case 'google':
             return !sb_is_cloud() || !defined('GOOGLE_CLIENT_ID') || sb_get_multi_setting('google', 'google-sync-mode', 'manual') == 'manual'; // Deprecated: remove default , 'manual'
         case 'open-ai':
-            // If using external middleware endpoint, treat as auto sync (middleware handles keys)
-            if (sb_get_multi_setting('open-ai', 'open-ai-use-external-endpoint') && sb_get_multi_setting('open-ai', 'open-ai-external-endpoint-url')) {
-                return false; // Not manual sync - middleware handles it
-            }
-            return (!sb_is_cloud() || !defined('OPEN_AI_KEY') || sb_get_multi_setting('open-ai', 'open-ai-sync-mode', 'manual') == 'manual') && sb_defined('OPEN_AI_KEY', -1) != trim(sb_get_multi_setting('open-ai', 'open-ai-key')); // Deprecated: remove default , 'manual'
+            // Always use external middleware endpoint - no manual sync needed
+            return false;
         case 'machinery-assistant':
             return sb_get_multi_setting('machinery-assistant', 'machinery-assistant-sync-mode', 'manual') == 'manual';
     }
@@ -1485,11 +1482,10 @@ function sb_generate_sitemap($url) {
 
 function sb_open_ai_curl($url_part, $post_fields = [], $type = 'POST', $conversation_id = false) {
     if (sb_cloud_membership_has_credits('open-ai')) {
-        // Check if external AI endpoint (middleware) is enabled
-        $use_external_endpoint = sb_get_multi_setting('open-ai', 'open-ai-use-external-endpoint');
+        // Always use external middleware endpoint
         $external_endpoint_url = sb_get_multi_setting('open-ai', 'open-ai-external-endpoint-url');
         
-        if ($use_external_endpoint && $external_endpoint_url) {
+        if ($external_endpoint_url) {
             // Use external middleware endpoint
             global $SB_LOGIN;
             $admin_token = sb_isset($SB_LOGIN, 'token', '');
@@ -1512,9 +1508,7 @@ function sb_open_ai_curl($url_part, $post_fields = [], $type = 'POST', $conversa
                 return sb_error('external-endpoint-error', 'sb_open_ai_curl', $response);
             }
         } else {
-            // Direct call to OpenAI (original behavior)
-            $open_ai_key = sb_open_ai_key();
-            $response = sb_curl('https://api.openai.com/v1/' . $url_part, json_encode($post_fields, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE), ['Content-Type: application/json', 'Authorization: Bearer ' . $open_ai_key], $type, 120);
+            return sb_error('no-external-endpoint', 'sb_open_ai_curl', 'External endpoint URL is required');
         }
         
         if (sb_is_debug() && isset($response['error'])) {
@@ -3619,11 +3613,10 @@ function sb_open_ai_audio_to_text($path_or_url, $audio_language = false, $user_i
     $audio_language = sb_isset(['br' => 'pt'], $audio_language, $audio_language);
     error_log("🎙️ [VOICE TRANSCRIPTION DEBUG] Audio language: {$audio_language}");
     
-    // Check if using external middleware endpoint
-    $use_external_endpoint = sb_get_multi_setting('open-ai', 'open-ai-use-external-endpoint');
+    // Always use external middleware endpoint
     $external_endpoint_url = sb_get_multi_setting('open-ai', 'open-ai-external-endpoint-url');
     
-    if ($use_external_endpoint && $external_endpoint_url) {
+    if ($external_endpoint_url) {
         error_log("🌐 [VOICE TRANSCRIPTION DEBUG] Using middleware endpoint: {$external_endpoint_url}");
         
         // Use middleware for transcription - send the URL directly
@@ -3655,55 +3648,8 @@ function sb_open_ai_audio_to_text($path_or_url, $audio_language = false, $user_i
             return false;
         }
     } else {
-        error_log("🔑 [VOICE TRANSCRIPTION DEBUG] Using direct OpenAI API");
-        
-        // Direct OpenAI call - need to download file first
-        $is_delete = false;
-        if (strpos($path_or_url, 'http') === 0) {
-            error_log("🎙️ [VOICE TRANSCRIPTION DEBUG] URL detected, attempting to download file");
-            $path_file = sb_upload_path(false, true) . '/' . basename($path_or_url);
-            error_log("🎙️ [VOICE TRANSCRIPTION DEBUG] Checking for existing file: {$path_file}");
-            
-            if (file_exists($path_file)) {
-                error_log("✅ [VOICE TRANSCRIPTION DEBUG] File already exists locally");
-                $path_or_url = $path_file;
-            } else {
-                error_log("📥 [VOICE TRANSCRIPTION DEBUG] Downloading file from URL");
-                $is_delete = true;
-                $path_or_url = sb_download_file($path_or_url, 'temp_open_ai_' . basename($path_or_url), false, [], 0, true);
-                error_log("📥 [VOICE TRANSCRIPTION DEBUG] Download result: " . $path_or_url);
-            }
-        }
-        
-        // Validate file exists before sending to OpenAI
-        if (!file_exists($path_or_url)) {
-            error_log("❌ [VOICE TRANSCRIPTION DEBUG] File does not exist: {$path_or_url}");
-            return false;
-        }
-        
-        $file_size = filesize($path_or_url);
-        error_log("📁 [VOICE TRANSCRIPTION DEBUG] File exists, size: {$file_size} bytes");
-        
-        if ($file_size == 0) {
-            error_log("❌ [VOICE TRANSCRIPTION DEBUG] File is empty!");
-            if ($is_delete) {
-                sb_file_delete($path_or_url);
-            }
-            return false;
-        }
-        
-        $api_key = sb_open_ai_key();
-        error_log("🔑 [VOICE TRANSCRIPTION DEBUG] API key: " . (empty($api_key) ? 'MISSING' : substr($api_key, 0, 10) . '...'));
-        
-        error_log("🚀 [VOICE TRANSCRIPTION DEBUG] Sending file to OpenAI Whisper API");
-        $response = sb_curl('https://api.openai.com/v1/audio/transcriptions', ['file' => new CURLFile($path_or_url), 'model' => 'whisper-1', 'language' => $audio_language], ['Content-Type: multipart/form-data', 'Authorization: Bearer ' . $api_key], 'POST', 30);
-        
-        error_log("📨 [VOICE TRANSCRIPTION DEBUG] OpenAI Response: " . json_encode($response));
-        
-        if ($is_delete) {
-            error_log("🗑️ [VOICE TRANSCRIPTION DEBUG] Deleting temporary file: {$path_or_url}");
-            sb_file_delete($path_or_url);
-        }
+        error_log("❌ [VOICE TRANSCRIPTION DEBUG] No external endpoint URL configured");
+        return sb_error('no-external-endpoint', 'sb_open_ai_audio_to_text', 'External endpoint URL is required');
     }
     
     $message = sb_isset($response, 'text');
@@ -3723,25 +3669,17 @@ function sb_open_ai_audio_to_text($path_or_url, $audio_language = false, $user_i
             // Fallback: Estimate duration from file size
             error_log("📊 [VOICE TRANSCRIPTION DEBUG] No audio_duration_seconds from middleware, estimating from file size");
             
-            $file_size_for_estimation = 0;
-            if ($use_external_endpoint && $external_endpoint_url) {
-                // When using middleware, check if file_size is in the response
-                $file_size_for_estimation = $file_size;
-                if (!$file_size_for_estimation) {
-                    // Try to get file size from the original path if it's a local file
-                    $original_path = strpos($path_or_url, 'http') === 0 ? 
-                        sb_upload_path(false, true) . '/' . basename($path_or_url) : $path_or_url;
-                    if (file_exists($original_path)) {
-                        $file_size_for_estimation = filesize($original_path);
-                        error_log("📊 [VOICE TRANSCRIPTION DEBUG] File size for duration estimation: {$file_size_for_estimation} bytes (from local file)");
-                    }
-                } else {
-                    error_log("📊 [VOICE TRANSCRIPTION DEBUG] File size for duration estimation: {$file_size_for_estimation} bytes (from middleware)");
+            $file_size_for_estimation = $file_size;
+            if (!$file_size_for_estimation) {
+                // Try to get file size from the original path if it's a local file
+                $original_path = strpos($path_or_url, 'http') === 0 ? 
+                    sb_upload_path(false, true) . '/' . basename($path_or_url) : $path_or_url;
+                if (file_exists($original_path)) {
+                    $file_size_for_estimation = filesize($original_path);
+                    error_log("📊 [VOICE TRANSCRIPTION DEBUG] File size for duration estimation: {$file_size_for_estimation} bytes (from local file)");
                 }
             } else {
-                // Direct API call - we have the file path
-                $file_size_for_estimation = file_exists($path_or_url) ? filesize($path_or_url) : 0;
-                error_log("📊 [VOICE TRANSCRIPTION DEBUG] File size for duration estimation: {$file_size_for_estimation} bytes (direct API)");
+                error_log("📊 [VOICE TRANSCRIPTION DEBUG] File size for duration estimation: {$file_size_for_estimation} bytes (from middleware)");
             }
             
             if ($file_size_for_estimation && $file_size_for_estimation > 0) {
@@ -3796,11 +3734,8 @@ function sb_open_ai_audio_to_text($path_or_url, $audio_language = false, $user_i
 }
 
 function sb_open_ai_key() {
-    // If using external middleware endpoint, return dummy key (middleware handles authentication)
-    if (sb_get_multi_setting('open-ai', 'open-ai-use-external-endpoint') && sb_get_multi_setting('open-ai', 'open-ai-external-endpoint-url')) {
-        return 'middleware-handled';
-    }
-    return sb_ai_is_manual_sync('open-ai') ? trim(sb_get_multi_setting('open-ai', 'open-ai-key')) : OPEN_AI_KEY;
+    // Always use external middleware endpoint - return dummy key (middleware handles authentication)
+    return 'middleware-handled';
 }
 
 function sb_open_ai_assistant($message, $conversation_id, $human_takeover_check = true) {

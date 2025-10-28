@@ -782,6 +782,9 @@ function membership_use_credits($spending_source, $extra = false, $conversation_
             
         case 'text-embedding-3-small':
         case 'ada':
+        case 'gpt-5':
+        case 'gpt-5-mini':
+        case 'gpt-5-nano':
         case 'o1':
         case 'o1-mini':
         case 'o3-mini':

@@ -169,6 +169,9 @@ function wallet_get_transactions($user_id, $date_from = false, $date_to = false,
         $where .= ' AND timestamp <= "' . db_escape($date_to) . '"';
     }
     
+    // Filter out small embedding tokens (typically 1-5 tokens) to reduce noise in display
+    $where .= ' AND tokens_used > 5';
+    
     // Get total count for pagination
     $count_query = 'SELECT COUNT(*) as total FROM token_usage_log ' . $where;
     $total_result = db_get($count_query);

@@ -95,7 +95,7 @@
     window.SBCloud = SBCloud;
 
     function manualSyncSettingsVisibility(setting_name, show = true) {
-        let selectors = { google: '#google-client-id, #google-client-secret, #google-refresh-token', 'open-ai': '#open-ai-key', 'whatsapp-cloud': '#whatsapp-twilio-btn, #whatsapp-cloud-key', 'messenger': '#messenger-key, #messenger-path-btn' };
+        let selectors = { google: '#google-client-id, #google-client-secret, #google-refresh-token', 'whatsapp-cloud': '#whatsapp-twilio-btn, #whatsapp-cloud-key', 'messenger': '#messenger-key, #messenger-path-btn' };
         let selectors_hide = { 'whatsapp-cloud': '#whatsapp-cloud-sync-btn, #whatsapp-cloud-reconnect-btn' };
         let items = admin.find(selectors[setting_name]);
         let items_hide = admin.find(selectors_hide[setting_name]);
@@ -204,7 +204,7 @@
             is_settings_loaded = true;
 
             // Credits and sync mode
-            let settings_check = [['google', 'client-id'], ['open-ai', 'key'], ['whatsapp-cloud', 'key']];
+            let settings_check = [['google', 'client-id'], ['whatsapp-cloud', 'key']];
             for (var i = 0; i < settings_check.length; i++) {
                 let key = settings_check[i][0];
                 if (settings[key] && ((settings[key][0][key + '-sync-mode'] && settings[key][0][key + '-sync-mode'][0] == 'manual') || settings[key][0][key + '-' + settings_check[i][1]][0])) {
@@ -223,7 +223,7 @@
         });
 
         // Credits and sync mode
-        $(admin).on('change', '#google-sync-mode select, #open-ai-sync-mode select, #whatsapp-cloud-sync-mode select', function () {
+        $(admin).on('change', '#google-sync-mode select, #whatsapp-cloud-sync-mode select', function () {
             manualSyncSettingsVisibility($(this).parent().attr('id').replace('-sync-mode', ''), $(this).val() == 'manual');
             SBAdmin.infoBottom('Save changes to apply new sync mode.', 'info');
         });
@@ -234,22 +234,6 @@
             }
         });
 
-        $(admin).on('change', '#open-ai-mode select', function () {
-            if ($(this).val() == 'assistant') {
-                admin.find('#open-ai-sync-mode select').val('manual');
-                admin.find('#open-ai-key').sbActive(true);
-            }
-        });
-
-        $(admin).on('change', '#open-ai-sync-mode select', function () {
-            if ($(this).val() == 'auto') {
-                let select = admin.find('#open-ai-mode select');
-                if (select.val() == 'assistant') {
-                    select.val('');
-                }
-                admin.find('#open-ai-assistant-id').sbActive(false);
-            }
-        });
 
         if (SB_ADMIN_SETTINGS.credits_required) {
             SBCloud.creditsAlertQuota();
