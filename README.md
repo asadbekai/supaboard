@@ -182,7 +182,7 @@ After installation, configure these essential services in order:
 
 ### 1. WhatsApp Business Integration
 
-Navigate to **Settings → Apps → WhatsApp**
+Navigate to **Settings → WhatsApp**
 
 #### Cloud API Settings
 
@@ -231,7 +231,7 @@ Configure fallback templates for when messages fail:
 
 ### 2. Sapienta AI Configuration
 
-Navigate to **Settings → Apps → Sapienta AI** (or **Settings → AI & Chatbots**)
+Navigate to **Settings → Artificial Intelligence**
 
 #### Sapienta AI Settings
 
@@ -274,7 +274,7 @@ Navigate to **Settings → Apps → Sapienta AI** (or **Settings → AI & Chatbo
 
 ### 3. AI Assistant Configuration
 
-Navigate to **Settings → Apps → Sapienta AI → AI Assistant**
+Navigate to **Settings → Artificial Intelligence** (scroll down to AI Assistant section)
 
 #### Secondary AI Setup
 
