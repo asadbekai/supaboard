@@ -30,7 +30,7 @@ sapienta-support-board/
 - **Backend**: PHP 8.1+, MySQL 8.0+
 - **Frontend**: JavaScript, HTML5, CSS3
 - **Real-time**: Pusher WebSockets
-- **AI Engine**: Sapienta AI, OpenAI GPT
+- **AI Engine**: Sapienta AI
 - **Messaging**: WhatsApp Business API, Telegram, Messenger
 - **Deployment**: Docker, Apache/Nginx
 
@@ -236,9 +236,8 @@ Navigate to **Settings → Artificial Intelligence**
 #### Sapienta AI Settings
 
 
-**API Configuration**
+
 - **External Endpoint URL**: `https://sb-dev.sapienta.ai/api/ai` (or your custom endpoint)
-- **API Key**: Your Sapienta AI API key (obtain from [Sapienta AI Dashboard](https://sb-dev.sapienta.ai/account/))
 
 
 **Chatbot Behavior**
@@ -456,7 +455,7 @@ For licensing inquiries, contact: [licensing@sapienta.ai](mailto:licensing@sapie
 ## 🌟 Features
 
 - ✅ **Multi-Channel Support**: WhatsApp, Telegram, Messenger, Email
-- ✅ **AI-Powered Chatbots**: Sapienta AI integration with GPT models
+- ✅ **AI-Powered Chatbots**: Sapienta AI integration
 - ✅ **Real-time Messaging**: Instant message delivery with Pusher
 - ✅ **Smart Routing**: Automatic conversation assignment
 - ✅ **Rich Media Support**: Images, documents, voice messages
