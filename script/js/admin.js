@@ -815,7 +815,7 @@ console.log('Document object exists:', typeof document !== 'undefined');
                     extra: 'rewrite'
                 }, (response) => {
                     if (!response[0]) {
-                        console.error('OpenAI: ' + JSON.stringify(response[1]));
+                        console.error('Sapienta AI: ' + JSON.stringify(response[1]));
                     }
                     SBConversations.previous_editor_text = message;
                     onSuccess(response);
@@ -825,7 +825,7 @@ console.log('Document object exists:', typeof document !== 'undefined');
             troubleshoot: function () {
                 let status = SB_ADMIN_SETTINGS.open_ai_chatbot_status;
                 if (status !== true) {
-                    infoBottom(status == 'inactive' ? 'Enable the chatbot in Settings > Artificial Intelligence > OpenAI > Chatbot.' : (status == 'key' ? 'Enter the OpenAI API key in Settings > Artificial Intelligence > OpenAI > API key.' : 'The training data is ignored. Change the chatbot mode in Settings > Artificial Intelligence > OpenAI > Chatbot mode.'), 'error');
+                    infoBottom(status == 'inactive' ? 'Enable the chatbot in Settings > Artificial Intelligence > Sapienta AI > Chatbot.' : (status == 'key' ? 'Enter the Sapienta AI API key in Settings > Artificial Intelligence > Sapienta AI > API key.' : 'The training data is ignored. Change the chatbot mode in Settings > Artificial Intelligence > Sapienta AI > Chatbot mode.'), 'error');
                 }
                 return status;
             },
@@ -8258,7 +8258,7 @@ console.log('Document object exists:', typeof document !== 'undefined');
                     break;
                 case 'google-multilingual-translation':
                     if ($(e.target).is(':checked') && settings_area.find('#open-ai-active input').is(':checked') && !settings_area.find('#open-ai-training-data-language select').val()) {
-                        infoBottom('If your OpenAI training data isn\'t in English, set the default language under OpenAI > Training data language.', 'info');
+                        infoBottom('If your Sapienta AI training data isn\'t in English, set the default language under Sapienta AI > Training data language.', 'info');
                     }
                     break;
                 case 'open-ai-prompt':
@@ -8287,7 +8287,7 @@ console.log('Document object exists:', typeof document !== 'undefined');
         });
 
         $(settings_area).on('click', '#dialogflow-active,#dialogflow-welcome,#dialogflow-departments', function (e) {// Depreceated
-            infoBottom('Warning! We will stop supporting Dialogflow by the end of 2025. All its features will be available through OpenAI. Please use OpenAI instead of Dialogflow.', 'info');
+            infoBottom('Warning! We will stop supporting Dialogflow by the end of 2025. All its features will be available through Sapienta AI. Please use Sapienta AI instead of Dialogflow.', 'info');
         });
 
         $(settings_area).on('change', '#registration-required select', function () {
@@ -8605,7 +8605,7 @@ console.log('Document object exists:', typeof document !== 'undefined');
                             chatbot_area.find('#sb-repeater-chatbot-website .repeater-item i').click();
 
                             if (SBApps.openAI.train.errors.length) {
-                                infoPanel(sb_('The chatbot has been trained with errors. Check the console for more details.') + '\n\n<pre>' + SBApps.openAI.train.errors.join('<br>').replaceAll('false,','') + '</pre>', 'info', false, 'sb-errors-list-box', false, true);
+                                infoPanel(sb_('The chatbot has been trained with errors. Check the console for more details.') + '\n\n<pre>' + SBApps.openAI.train.errors.join('<br>').replaceAll('false,','') + '</pre>', 'info', false, 'sb-errors-list-box');
                                 console.error(SBApps.openAI.train.errors);
                             } else if (!SBApps.openAI.train.isError(response)) {
                                 infoPanel(success_text, 'info', false, false, 'Success');
@@ -8815,7 +8815,7 @@ console.log('Document object exists:', typeof document !== 'undefined');
                                 // Execute the playground request
                                 executePlaygroundRequest();
                             } else {
-                                // Check OpenAI as fallback
+                                // Check Sapienta AI as fallback
                                 SBF.ajax({
                                     function: 'get-multi-setting',
                                     id: 'open-ai',
@@ -8826,7 +8826,7 @@ console.log('Document object exists:', typeof document !== 'undefined');
                                         isOpenAIActive = true;
                                         console.log('🔧 DEBUG: Using OpenAI playground');
                                     }
-                                    // Execute the playground request (default is OpenAI)
+                                    // Execute the playground request (default is Sapienta AI)
                                     executePlaygroundRequest();
                                 });
                             }

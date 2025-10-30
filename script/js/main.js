@@ -1,4 +1,4 @@
-﻿
+
 
 /*
  * ==========================================================
@@ -5588,11 +5588,11 @@
                         this.processBatch();
                     }, this.batching_delay);
                 } else if (this.active(true, false, true) && !$('.sb-emoji-list').html().includes('<li>' + message + '</li>')) {
-                    console.log("🔧 DEBUG: SBApps.dialogflow.message() - Queueing OpenAI message for batching [PRIORITY 3]");
+                    console.log("🔧 DEBUG: SBApps.dialogflow.message() - Queueing Sapienta AI message for batching [PRIORITY 3]");
                     
                     // Add message to queue for batching
                     this.openai_queue.push({ message: message, attachments: attachments, audio: audio, onSuccess: false });
-                    console.log("📦 [OPENAI BATCH] Message queued. Total in queue:", this.openai_queue.length);
+                    console.log("📦 [SAPIENTA AI BATCH] Message queued. Total in queue:", this.openai_queue.length);
                     
                     let human_takeover_active = SBApps.dialogflow.humanTakeoverActive();
                     if (!human_takeover_active || this.typing_enabled) {
@@ -5606,32 +5606,32 @@
                     // Clear existing timeout to reset batching window
                     if (this.openai_timeout) {
                         clearTimeout(this.openai_timeout);
-                        console.log("⏱️ [OPENAI BATCH] Timer reset - waiting for more messages...");
+                        console.log("⏱️ [SAPIENTA AI BATCH] Timer reset - waiting for more messages...");
                     }
                     
                     // Set timeout to process batch (will check if user is still typing)
                     this.openai_timeout = setTimeout(() => {
-                        this.processOpenAIBatch();
+                        this.processSapientaAIBatch();
                     }, this.batching_delay);
                 } else {
                     console.log("🔧 DEBUG: SBApps.dialogflow.message() - No AI provider conditions met!");
                     console.log("🔧 DEBUG: SBApps.dialogflow.message() - CHAT_SETTINGS.dialogflow_active:", CHAT_SETTINGS.dialogflow_active);
-                    console.log("🔧 DEBUG: SBApps.dialogflow.message() - CHAT_SETTINGS.open_ai_active:", CHAT_SETTINGS.open_ai_active);
+                    console.log("🔧 DEBUG: SBApps.dialogflow.message() - CHAT_SETTINGS.sapienta_ai_active:", CHAT_SETTINGS.sapienta_ai_active);
                     console.log("🔧 DEBUG: SBApps.dialogflow.message() - CHAT_SETTINGS.machinery_assistant_active:", CHAT_SETTINGS.machinery_assistant_active);
                     console.log("🔧 DEBUG: SBApps.dialogflow.message() - Full CHAT_SETTINGS object:", CHAT_SETTINGS);
                 }
             },
 
             // Process batched OpenAI messages when ready
-            processOpenAIBatch: function() {
-                console.log("🚀 [OPENAI BATCH] Checking if ready to process...");
-                console.log("📝 [OPENAI BATCH] User is typing:", this.user_is_typing);
-                console.log("📦 [OPENAI BATCH] Queue length:", this.openai_queue.length);
+            processSapientaAIBatch: function() {
+                console.log("🚀 [SAPIENTA AI BATCH] Checking if ready to process...");
+                console.log("📝 [SAPIENTA AI BATCH] User is typing:", this.user_is_typing);
+                console.log("📦 [SAPIENTA AI BATCH] Queue length:", this.openai_queue.length);
                 
                 // If user is still typing, wait and check again
                 if (this.user_is_typing) {
-                    console.log("⏳ [OPENAI BATCH] User still typing, waiting 1 second...");
-                    this.openai_timeout = setTimeout(() => this.processOpenAIBatch(), 1000);
+                    console.log("⏳ [SAPIENTA AI BATCH] User still typing, waiting 1 second...");
+                    this.openai_timeout = setTimeout(() => this.processSapientaAIBatch(), 1000);
                     return;
                 }
                 
