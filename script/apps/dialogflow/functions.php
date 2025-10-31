@@ -1930,8 +1930,9 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
                                 $minio_date_path = date('Y/m/d');
                             }
                             
-                            // Construct MinIO ngrok URL
-                            $minio_url = 'https://aa9b12522a2e.ngrok-free.app/images-test/uploads/' . $minio_date_path . '/' . $filename;
+                            // Construct MinIO ngrok URL (dynamic)
+                            $minio_base = sb_get_minio_ngrok_url();
+                            $minio_url = $minio_base . '/images-test/uploads/' . $minio_date_path . '/' . $filename;
                             error_log("🔄 [OPENAI DEBUG] Converting local image URL to MinIO for AI access");
                             error_log("   Date folder: {$date_folder} → MinIO path: {$minio_date_path}");
                             $image_url = $minio_url;
@@ -3714,13 +3715,22 @@ function sb_open_ai_audio_to_text($path_or_url, $audio_language = false, $user_i
         
         if ($conversation_id || $message_id) {
             if (!$message_id) {
-                $message_id = sb_isset(sb_db_get('SELECT id FROM sb_messages WHERE conversation_id = ' . sb_db_escape($conversation_id, true) . ' ORDER BY id DESC LIMIT 1'), 'id');
+                // Get the last USER message (not bot message) to avoid overwriting AI responses
+                $bot_id = sb_get_bot_id();
+                $message_id = sb_isset(sb_db_get('SELECT id FROM sb_messages WHERE conversation_id = ' . sb_db_escape($conversation_id, true) . ' AND user_id != ' . $bot_id . ' ORDER BY id DESC LIMIT 1'), 'id');
             }
             if ($message_id) {
-                if (sb_get_multi_setting('open-ai', 'open-ai-speech-recognition')) {
-                    sb_update_message($message_id, $message);
+                // Double-check this is not a bot message before updating
+                $message_user = sb_isset(sb_db_get('SELECT user_id FROM sb_messages WHERE id = ' . $message_id), 'user_id');
+                if ($message_user != sb_get_bot_id()) {
+                    if (sb_get_multi_setting('open-ai', 'open-ai-speech-recognition')) {
+                        sb_update_message($message_id, $message);
+                    } else {
+                        sb_db_query('UPDATE sb_messages SET message = "' . sb_db_escape($message) . '" WHERE id = ' . $message_id);
+                    }
+                    sb_chatbot_log("✅ [VOICE TRANSCRIPTION] Updated user message ID {$message_id} with transcription");
                 } else {
-                    sb_db_query('UPDATE sb_messages SET message = "' . sb_db_escape($message) . '" WHERE id = ' . $message_id);
+                    sb_chatbot_log("⚠️ [VOICE TRANSCRIPTION] Skipped updating message ID {$message_id} - it's a bot message");
                 }
             }
         }
@@ -4928,8 +4938,9 @@ function sb_machinery_assistant_message($message, $conversation_id = false, $ext
                     $minio_date_path = date('Y/m/d');
                 }
                 
-                // Construct MinIO ngrok URL
-                $minio_url = 'https://aa9b12522a2e.ngrok-free.app/images-test/uploads/' . $minio_date_path . '/' . $filename;
+                // Construct MinIO ngrok URL (dynamic)
+                $minio_base = sb_get_minio_ngrok_url();
+                $minio_url = $minio_base . '/images-test/uploads/' . $minio_date_path . '/' . $filename;
                 error_log("🔄 [MACHINERY ASSISTANT] Converting local image URL to MinIO ngrok for AI access");
                 error_log("   Original: {$image_url}");
                 error_log("   Date folder: {$date_folder} → MinIO path: {$minio_date_path}");
@@ -5145,6 +5156,21 @@ function sb_mycompany_assistant_key() {
     return $is_manual_sync ? trim($api_key) : '';
 }
 
+function sb_get_minio_ngrok_url() {
+    // Try to get current ngrok URL from minio-upload.php
+    $minio_upload_file = __DIR__ . '/../../account/minio-upload.php';
+    if (file_exists($minio_upload_file)) {
+        $content = file_get_contents($minio_upload_file);
+        if (preg_match('/\$ngrok_url = \'([^\']+)\'/', $content, $matches)) {
+            $base_url = dirname($matches[1]); // Remove the bucket/object part
+            return $base_url;
+        }
+    }
+    
+    // Fallback to hardcoded URL if extraction fails
+    return 'https://aa9b12522a2e.ngrok-free.app';
+}
+
 function sb_mycompany_assistant_active() {
     $provider = sb_get_multi_setting('machinery-assistant', 'machinery-assistant-provider');
     $is_active = sb_get_multi_setting('machinery-assistant', 'machinery-assistant-active');
@@ -5325,27 +5351,101 @@ function sb_mycompany_assistant_message($message, $conversation_id = false, $ext
         return $mycompany_conversation_id;
     }
     
+    // Process image attachments (similar to Machinery)
+    $image_urls = [];
+    $attachments = sb_json_array($attachments);
+    foreach ($attachments as $att) {
+        // Skip voice messages
+        if (strpos($att[0], 'voice_message') !== false) {
+            continue;
+        }
+        // Check for image files
+        if (preg_match('/\.(jpe?g|png|webp|gif|bmp|tiff?)$/i', $att[1])) {
+            $image_urls[] = $att[1];
+        }
+    }
+    
+    // If message is empty but there's an image, provide a default prompt
+    if (empty(trim($message)) && !empty($image_urls)) {
+        $message = "What is this? Please analyze this image.";
+        sb_chatbot_log("📝 [MY-COMPANY] Image-only message detected - using default prompt");
+    }
+    
     // Send message to My-Company Assistant
-    $post_data = [
-        'message' => [
-            'role' => 'user',
-            'content' => $message
-        ],
-        'rag_tools' => ['search_file_knowledge', 'get_file_content'],
-        'conversation_id' => $mycompany_conversation_id
+    // Prepare message object
+    $message_obj = [
+        'role' => 'user',
+        'content' => $message
     ];
     
-    $response = sb_mycompany_assistant_curl('v3/retrieval/agent', $post_data);
+    // Add image URL if available - convert to MinIO ngrok URL for My-Company API access
+    if (!empty($image_urls)) {
+        $image_url = $image_urls[0]; // Take first image
+        
+        // Convert local URLs to MinIO ngrok URLs for AI access (same as Machinery does)
+        if (strpos($image_url, '/uploads/') !== false || strpos($image_url, '/script/uploads/') !== false) {
+            // Extract the date folder and filename from the path
+            // Format: /uploads/31-10-25/filename.jpg or /script/uploads/31-10-25/filename.jpg
+            if (preg_match('/\/uploads\/([^\/]+)\/([^\/]+\.(jpe?g|png|webp|gif|bmp|tiff?))$/i', $image_url, $matches)) {
+                $date_folder = $matches[1];  // e.g., "31-10-25"
+                $filename = $matches[2];      // e.g., "49347_download-5.jpeg"
+                
+                // Convert date format from DD-MM-YY to YYYY/MM/DD
+                if (preg_match('/^(\d{2})-(\d{2})-(\d{2})$/', $date_folder, $date_parts)) {
+                    $day = $date_parts[1];
+                    $month = $date_parts[2];
+                    $year = '20' . $date_parts[3];  // Assume 20xx for 2-digit year
+                    $minio_date_path = $year . '/' . $month . '/' . $day;
+                } else {
+                    // Fallback to current date if parsing fails
+                    $minio_date_path = date('Y/m/d');
+                }
+                
+                // Construct MinIO ngrok URL (dynamic, same as Machinery)
+                $minio_base = sb_get_minio_ngrok_url();
+                $minio_url = $minio_base . '/images-test/uploads/' . $minio_date_path . '/' . $filename;
+                sb_chatbot_log("🔄 [MY-COMPANY] Converting local image URL to MinIO ngrok for AI access");
+                sb_chatbot_log("   Original: {$image_url}");
+                sb_chatbot_log("   Date folder: {$date_folder} → MinIO path: {$minio_date_path}");
+                sb_chatbot_log("   MinIO: {$minio_url}");
+                $image_url = $minio_url;
+            }
+        }
+        
+        sb_chatbot_log("🖼️ [MY-COMPANY] Sending image URL to AI: {$image_url}");
+        
+        // Add image_url to message object (correct My-Company API format)
+        $message_obj['image_url'] = $image_url;
+    }
     
-    // Check for results.messages[0].content structure (My-Company API format)
-    if (isset($response['results']['messages'][0]['content'])) {
+    // Use correct My-Company API format
+    $post_data = [
+        'messages' => [$message_obj],
+        'generation_config' => [
+            'model' => 'openai/gpt-4o',
+            'temperature' => 0.7,
+            'stream' => false
+        ]
+    ];
+    
+    $response = sb_mycompany_assistant_curl('v3/retrieval/completion', $post_data);
+    
+    // Check for different possible response structures from My-Company API
+    if (isset($response['results']['choices'][0]['message']['content'])) {
+        // My-Company completion API format (wrapped in results)
+        $response_text = $response['results']['choices'][0]['message']['content'];
+    } else if (isset($response['choices'][0]['message']['content'])) {
+        // Standard completion API format
+        $response_text = $response['choices'][0]['message']['content'];
+    } else if (isset($response['results']['messages'][0]['content'])) {
+        // Previous retrieval/agent format (fallback)
         $response_text = $response['results']['messages'][0]['content'];
-    } 
-    // Check for direct content field (fallback)
-    else if (isset($response['content'])) {
+    } else if (isset($response['content'])) {
+        // Simple content format (fallback)
         $response_text = $response['content'];
     } else {
         error_log("⚠️ [MY-COMPANY] API did not return expected content structure");
+        sb_chatbot_log("⚠️ [MY-COMPANY API] Response keys: " . implode(', ', array_keys($response)));
         sb_chatbot_log("⚠️ [MY-COMPANY API] No content in response - may need fallback");
         
         // Return fallback flag to trigger choice chips or cascade
