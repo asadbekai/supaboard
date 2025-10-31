@@ -129,9 +129,18 @@
     "type": "multi-input",
     "id": "machinery-assistant",
     "title": "AI Assistant",
-    "content": "Secondary AI assistant provider for specialized support and assistance.",
+    "content": "AI assistant provider for specialized support and assistance.",
     "help": "https://board.support/docs/#ai-assistant",
     "value": [
+      {
+        "type": "select",
+        "id": "machinery-assistant-provider",
+        "title": "AI Provider",
+        "value": [
+          [ "machinery-ai", "Machinery AI" ],
+          [ "my-company", "My-Company" ]
+        ]
+      },
       {
         "type": "password",
         "id": "machinery-assistant-api-key",

@@ -5545,17 +5545,18 @@
                 console.log("🔧 DEBUG: SBApps.dialogflow.message() - CHAT_SETTINGS.open_ai_active:", CHAT_SETTINGS.open_ai_active);
                 console.log("🔧 DEBUG: SBApps.dialogflow.message() - CHAT_SETTINGS.machinery_assistant_active:", CHAT_SETTINGS.machinery_assistant_active);
                 
-                // ✅ PRIORITY FIX: Check Machinery FIRST (Priority 1)
-                // When Machinery is active with Dialogflow, route through backend for cascade
-                // When Machinery is active WITHOUT Dialogflow, call machinery directly
-                if (CHAT_SETTINGS.machinery_assistant_active && !this.active(true, true, false)) {
-                    // Machinery active but Dialogflow NOT configured → Call machinery directly
-                    console.log("🔧 DEBUG: SBApps.dialogflow.message() - Calling machinery() directly [PRIORITY 1 - No Dialogflow]");
+                // ✅ PRIORITY FIX: Check AI Providers FIRST (Priority 1)
+                // When AI providers are active with Dialogflow, route through backend for cascade
+                // When AI providers are active WITHOUT Dialogflow, call provider directly
+                if ((CHAT_SETTINGS.machinery_assistant_active || CHAT_SETTINGS.mycompany_assistant_active) && !this.active(true, true, false)) {
+                    // AI providers active but Dialogflow NOT configured → Call provider directly
+                    console.log("🔧 DEBUG: SBApps.dialogflow.message() - Calling AI provider directly [PRIORITY 1 - No Dialogflow]");
                     console.log("🔍 [JS DEBUG] Machinery active:", CHAT_SETTINGS.machinery_assistant_active);
+                    console.log("🔍 [JS DEBUG] My-Company active:", CHAT_SETTINGS.mycompany_assistant_active);
                     console.log("🔍 [JS DEBUG] Dialogflow active:", this.active(true, true, false));
-                    console.log("🔍 [JS DEBUG] Attachments before machinery call:", attachments);
+                    console.log("🔍 [JS DEBUG] Attachments before AI call:", attachments);
                     console.log("🔍 [JS DEBUG] Attachments length:", attachments.length);
-                    this.machinery(message, false, audio, attachments);
+                    this.routeToProvider(message, false, audio, attachments);
                 } else if (this.active(true, true, false)) {
                     // Dialogflow is configured → Route through Dialogflow backend for cascade
                     console.log("🔧 DEBUG: SBApps.dialogflow.message() - Routing through Dialogflow backend for cascade [Dialogflow configured]");
@@ -5870,6 +5871,85 @@
                 }, CHAT_SETTINGS.bot_delay == 0 ? 2000 : parseInt(CHAT_SETTINGS.bot_delay));
             },
 
+            mycompany: function (message, onSuccess = false, audio = false, attachments = []) {
+                console.log("🔍 [JS DEBUG] mycompany() function called");
+                console.log("🔍 [JS DEBUG] mycompany() received attachments:", attachments);
+                console.log("🔍 [JS DEBUG] mycompany() attachments length:", attachments.length);
+                if (CHAT_SETTINGS.mycompany_assistant_active) {
+                    SBChat.headerAgent(true);
+                    if (SBChat.agent_id == bot_id && (!SBApps.dialogflow.humanTakeoverActive() || this.typing_enabled)) {
+                        this.typing();
+                    }
+                    if (this.chatbotLimit()) {
+                        return SBChat.sendMessage(bot_id, this.chatbotLimit());
+                    }
+                    
+                    setTimeout(() => {
+                        // Filter out voice attachments
+                        var filteredAttachments = attachments.filter(function(attachment) {
+                            return attachment[0].indexOf("voice_message") === -1;
+                        });
+                        console.log("📤 [JS DEBUG] Sending message to My-Company server:", message);
+                        console.log("📎 [JS DEBUG] Filtered attachments (voice removed):", filteredAttachments.length, "of", attachments.length);
+                        SBF.ajax({
+                            function: 'mycompany-assistant-message',
+                            message: message,
+                            conversation_id: SBChat.conversation ? SBChat.conversation.id : false,
+                            audio: audio,
+                            extra: { token: SBApps.dialogflow.token },
+                            attachments: filteredAttachments
+                        }, (response) => {
+                            this.busy = false;
+                            SBChat.typing(-1, 'stop');
+                            console.log("📥 [JS DEBUG] Received response from My-Company server:", response);
+                            if (response && response[1]) {
+                                console.log("💬 [JS DEBUG] My-Company response message:", response[1]);
+                            }
+                            SBF.event('SBMyCompanyMessage', { response: response, message: message });
+                            if (response && (response[0] || response[5])) {
+                                if (CHAT_SETTINGS.chatbot_limit) {
+                                    this.chatbot_limit++;
+                                }
+                                if (CHAT_SETTINGS.slack_active && message && (!dialogflow_human_takeover || SBApps.dialogflow.humanTakeoverActive())) {
+                                    SBChat.slackMessage(activeUser().id, CHAT_SETTINGS.bot_name, CHAT_SETTINGS.bot_image, response[1]);
+                                }
+                                if (response[2] && SBApps.dialogflow.token != response[2]) {
+                                    SBApps.dialogflow.token = response.token;
+                                    storage('dialogflow-token', response.token);
+                                }
+                                if (response[3]) {
+                                    SBChat.offlineMessage();
+                                    SBChat.followUp();
+                                }
+
+                                // Payload
+                                if (response[5]) {
+                                    if (response[5].redirect) {
+                                        setTimeout(() => {
+                                            document.location = response[5].redirect;
+                                        }, 500);
+                                    }
+                                    if (response[5].open_article) {
+                                        SBChat.showArticles(response[5].open_article);
+                                    }
+
+                                    if (response[5].event == 'conversation-status-update-3') {
+                                        SBChat.conversationArchived();
+                                    }
+                                }
+                                this.chatbotLimit(false);
+                            } else if (response[1] !== false) {
+                                SBF.error(response[1].error ? response[1].error.message : response[1], 'SBApps.dialogflow.mycompany');
+                            }
+                            if (onSuccess) {
+                                onSuccess(response);
+                            }
+                        });
+                        this.busy = true;
+                    }, CHAT_SETTINGS.bot_delay == 0 ? 2000 : parseInt(CHAT_SETTINGS.bot_delay));
+                }
+            },
+
             machinery: function (message, onSuccess = false, audio = false, attachments = []) {
                 console.log("🔍 [JS DEBUG] machinery() function called");
                 console.log("🔍 [JS DEBUG] machinery() received attachments:", attachments);
@@ -5898,6 +5978,24 @@
                     this.machinery_timeout = setTimeout(() => {
                         this.processMachineryBatch();
                     }, this.batching_delay);
+                }
+            },
+
+            // AI Provider Routing (admin-configured)
+            routeToProvider: function(message, onSuccess = false, audio = false, attachments = []) {
+                console.log('🎯 [PROVIDER ROUTING] Checking active providers');
+                console.log('🔍 [PROVIDER ROUTING] My-Company active:', CHAT_SETTINGS.mycompany_assistant_active);
+                console.log('🔍 [PROVIDER ROUTING] Machinery active:', CHAT_SETTINGS.machinery_assistant_active);
+                
+                // Route to the admin-configured active provider
+                if (CHAT_SETTINGS.mycompany_assistant_active) {
+                    console.log('🎯 [PROVIDER ROUTING] Using My-Company (admin configured)');
+                    return this.mycompany(message, onSuccess, audio, attachments);
+                } else if (CHAT_SETTINGS.machinery_assistant_active) {
+                    console.log('🎯 [PROVIDER ROUTING] Using Machinery (admin configured)');
+                    return this.machinery(message, onSuccess, audio, attachments);
+                } else {
+                    console.log('❌ [PROVIDER ROUTING] No AI providers configured/active');
                 }
             },
 
@@ -6175,6 +6273,8 @@
             SBChat.enabledAutoExpand();
             SBChat.audio = main.find('#sb-audio').get(0);
             SBChat.label_date = main.find('.sb-label-date-top');
+
+            // AI Provider routing is now admin-configured
 
             // Check if cookies works
             SBF.cookie('sb-check', 'ok', 1, 'set');

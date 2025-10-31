@@ -4820,8 +4820,14 @@ function sb_machinery_assistant_message($message, $conversation_id = false, $ext
     $api_key = sb_machinery_assistant_key();
     $plant_name = sb_get_multi_setting('machinery-assistant', 'machinery-assistant-plant-name');
     
-    if (!$api_key || !$plant_name) {
-        return sb_error('machinery-assistant-error', 'sb_machinery_assistant_message', 'Missing API key or plant name');
+    if (!$api_key) {
+        return sb_error('machinery-assistant-error', 'sb_machinery_assistant_message', 'Missing API key');
+    }
+    
+    // Plant name is optional - use default if not provided
+    if (!$plant_name) {
+        $plant_name = 'default-project';
+        sb_chatbot_log("🔧 [MACHINERY] Using default project name: {$plant_name}");
     }
     
     // Get user language and settings
@@ -5024,15 +5030,32 @@ function sb_machinery_assistant_create_chat($plant_name) {
     $response = sb_machinery_assistant_curl('legacy/chat/create', $post_data);
     sb_chatbot_log("🔧 DEBUG: sb_machinery_assistant_create_chat() response: " . json_encode($response));
     
-    // Check for nested chat.id structure first
+    // Check for API errors first
+    if (isset($response['detail'])) {
+        error_log("❌ [MACHINERY API] Error: " . $response['detail']);
+        return sb_error('machinery-assistant-error', 'sb_machinery_assistant_create_chat', 'API Error: ' . $response['detail']);
+    }
+    
+    // Check for nested chat.id structure
     if (isset($response['chat']['id'])) {
         sb_chatbot_log("🔧 DEBUG: sb_machinery_assistant_create_chat() success - chatID: " . $response['chat']['id']);
         return $response['chat']['id'];
     }
     
+    // Check for direct chatID field
+    if (isset($response['chatID'])) {
+        sb_chatbot_log("🔧 DEBUG: sb_machinery_assistant_create_chat() success - chatID: " . $response['chatID']);
+        return $response['chatID'];
+    }
+    
+    // Check for id field
+    if (isset($response['id'])) {
+        sb_chatbot_log("🔧 DEBUG: sb_machinery_assistant_create_chat() success - chatID: " . $response['id']);
+        return $response['id'];
+    }
 
-    error_log("❌ DEBUG: sb_machinery_assistant_create_chat() failed - no chatID in response");
-    return sb_error('machinery-assistant-error', 'sb_machinery_assistant_create_chat', 'Failed to create chat session');
+    error_log("❌ DEBUG: sb_machinery_assistant_create_chat() failed - no chatID in response. Response keys: " . implode(', ', array_keys($response)));
+    return sb_error('machinery-assistant-error', 'sb_machinery_assistant_create_chat', 'Failed to create chat session - unexpected response format');
 }
 
 function sb_machinery_assistant_get_chat_id($conversation_id, $plant_name) {
@@ -5073,6 +5096,10 @@ function sb_machinery_assistant_curl($endpoint, $post_data = []) {
         'X-API-Key: ' . $api_key
     ];
     
+    // Log the API key format for debugging (first 8 chars only for security)
+    $api_key_preview = substr($api_key, 0, 8) . '...';
+    sb_chatbot_log("🔧 DEBUG: Using API key: {$api_key_preview}");
+    
     $url = 'https://machinery-assistant.sapienta.ai/' . $endpoint;
     $post_json = json_encode($post_data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE);
     
@@ -5104,6 +5131,271 @@ function sb_machinery_assistant_key() {
     sb_chatbot_log("🔧 DEBUG: sb_machinery_assistant_key() api_key: " . ($api_key ? 'SET' : 'MISSING'));
     
     return $is_manual_sync ? trim($api_key) : '';
+}
+
+// ===== MY-COMPANY AI INTEGRATION =====
+
+function sb_mycompany_assistant_key() {
+    $is_manual_sync = sb_ai_is_manual_sync('machinery-assistant');
+    $api_key = sb_get_multi_setting('machinery-assistant', 'machinery-assistant-api-key');
+    
+    sb_chatbot_log("🔧 DEBUG: sb_mycompany_assistant_key() is_manual_sync: " . ($is_manual_sync ? 'true' : 'false'));
+    sb_chatbot_log("🔧 DEBUG: sb_mycompany_assistant_key() api_key: " . ($api_key ? 'SET' : 'MISSING'));
+    
+    return $is_manual_sync ? trim($api_key) : '';
+}
+
+function sb_mycompany_assistant_active() {
+    $provider = sb_get_multi_setting('machinery-assistant', 'machinery-assistant-provider');
+    $is_active = sb_get_multi_setting('machinery-assistant', 'machinery-assistant-active');
+    $has_key = sb_mycompany_assistant_key();
+    
+    sb_chatbot_log("🔧 DEBUG: sb_mycompany_assistant_active() provider: " . ($provider ? $provider : 'NULL'));
+    sb_chatbot_log("🔧 DEBUG: sb_mycompany_assistant_active() is_active: " . ($is_active ? 'true' : 'false'));
+    sb_chatbot_log("🔧 DEBUG: sb_mycompany_assistant_active() has_key: " . ($has_key ? 'true' : 'false'));
+    
+    $result = $provider === 'my-company' && $is_active && $has_key;
+    sb_chatbot_log("🔧 DEBUG: sb_mycompany_assistant_active() result: " . ($result ? 'TRUE' : 'FALSE'));
+    
+    return $result;
+}
+
+function sb_machinery_assistant_is_active() {
+    $provider = sb_get_multi_setting('machinery-assistant', 'machinery-assistant-provider', 'machinery-ai');
+    $is_active = sb_get_multi_setting('machinery-assistant', 'machinery-assistant-active');
+    $has_key = sb_machinery_assistant_key();
+    
+    sb_chatbot_log("🔧 DEBUG: sb_machinery_assistant_is_active() provider: " . ($provider ? $provider : 'NULL'));
+    sb_chatbot_log("🔧 DEBUG: sb_machinery_assistant_is_active() is_active: " . ($is_active ? 'true' : 'false'));
+    sb_chatbot_log("🔧 DEBUG: sb_machinery_assistant_is_active() has_key: " . ($has_key ? 'true' : 'false'));
+    
+    $result = $provider === 'machinery-ai' && $is_active && $has_key;
+    sb_chatbot_log("🔧 DEBUG: sb_machinery_assistant_is_active() result: " . ($result ? 'TRUE' : 'FALSE'));
+    
+    return $result;
+}
+
+function sb_mycompany_assistant_curl($endpoint, $post_data = []) {
+    sb_chatbot_log("🔧 DEBUG: sb_mycompany_assistant_curl() called with endpoint: {$endpoint}");
+    $api_key = sb_mycompany_assistant_key();
+    
+    if (!$api_key) {
+        error_log("❌ [MY-COMPANY ERROR] Missing API key");
+        return sb_error('mycompany-assistant-error', 'sb_mycompany_assistant_curl', 'Missing API key');
+    }
+    sb_chatbot_log("🔧 DEBUG: sb_mycompany_assistant_curl() api_key: SET");
+    
+    $headers = [
+        'Content-Type: application/json',
+        'Authorization: Bearer ' . $api_key
+    ];
+    
+    $url = 'https://my-company.sapienta.ai/core/' . $endpoint;
+    $post_json = json_encode($post_data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE);
+    
+    sb_chatbot_log("🔧 DEBUG: sb_mycompany_assistant_curl() URL: {$url}");
+    sb_chatbot_log("🔧 DEBUG: sb_mycompany_assistant_curl() post_data: " . json_encode($post_data));
+    
+    // Log API call
+    sb_chatbot_log("📡 [MY-COMPANY API] POST /{$endpoint}");
+    
+    $response = sb_curl($url, $post_json, $headers, 'POST', 30);
+    
+    sb_chatbot_log("🔧 DEBUG: sb_mycompany_assistant_curl() raw response: " . json_encode($response));
+    
+    if (isset($response['error'])) {
+        error_log("❌ [MY-COMPANY ERROR] API error: " . json_encode($response['error']));
+        sb_chatbot_log("❌ [MY-COMPANY API] Error: " . json_encode($response['error']));
+        return sb_error('mycompany-assistant-error', 'sb_mycompany_assistant_curl', $response['error']);
+    }
+    
+    return $response;
+}
+
+function sb_mycompany_assistant_get_conversation_id($conversation_id) {
+    // Check if we already have a My-Company conversation ID for this Support Board conversation
+    $mycompany_conversation_id = sb_get_external_setting('mycompany_conversation_id_' . $conversation_id);
+    
+    if ($mycompany_conversation_id) {
+        sb_chatbot_log("🔍 [MY-COMPANY] Using existing conversation ID: {$mycompany_conversation_id}");
+        return $mycompany_conversation_id;
+    }
+    
+    // Create a new conversation
+    $post_data = [
+        'name' => 'Research Discussion'
+    ];
+    
+    $response = sb_mycompany_assistant_curl('v3/conversations', $post_data);
+    
+    if (sb_is_error($response)) {
+        return $response;
+    }
+    
+    // Check for results.id structure (My-Company API format)
+    if (isset($response['results']['id'])) {
+        $mycompany_conversation_id = $response['results']['id'];
+        // Store the mapping
+        sb_save_external_setting('mycompany_conversation_id_' . $conversation_id, $mycompany_conversation_id);
+        sb_chatbot_log("✅ [MY-COMPANY] Created new conversation ID: {$mycompany_conversation_id}");
+        return $mycompany_conversation_id;
+    }
+    
+    // Check for direct id field (fallback)
+    if (isset($response['id'])) {
+        $mycompany_conversation_id = $response['id'];
+        // Store the mapping
+        sb_save_external_setting('mycompany_conversation_id_' . $conversation_id, $mycompany_conversation_id);
+        sb_chatbot_log("✅ [MY-COMPANY] Created new conversation ID: {$mycompany_conversation_id}");
+        return $mycompany_conversation_id;
+    }
+    
+    error_log("❌ [MY-COMPANY] Failed to create conversation - unexpected response format. Response keys: " . implode(', ', array_keys($response)));
+    return sb_error('mycompany-assistant-error', 'sb_mycompany_assistant_get_conversation_id', 'Failed to create conversation');
+}
+
+function sb_mycompany_assistant_message($message, $conversation_id = false, $extra = false, $attachments = []) {
+    $att_count = count($attachments);
+    $msg_preview = strlen($message) > 50 ? substr($message, 0, 50) . '...' : $message;
+    sb_chatbot_log("🤖 [MY-COMPANY AI] Request: '{$msg_preview}' | conv:{$conversation_id} | attachments:{$att_count}");
+    
+    if (sb_is_cloud()) {
+        sb_cloud_membership_validation(true);
+    }
+    
+    $api_key = sb_mycompany_assistant_key();
+    
+    if (!$api_key) {
+        return sb_error('mycompany-assistant-error', 'sb_mycompany_assistant_message', 'Missing API key');
+    }
+    
+    // Get user language and settings
+    $language = strtolower(sb_isset($extra, 'language'));
+    $user_id = sb_isset($extra, 'user_id', sb_get_active_user_ID());
+    $attachments_response = [];
+    $payload = [];
+    $client_side_payload = [];
+    
+    // Human takeover settings
+    $human_takeover_settings = sb_dialogflow_get_human_takeover_settings();
+    $human_takeover_active = $human_takeover_settings['active'];
+    $dialogflow_active = sb_chatbot_active(true, false);
+    
+    // Check for human takeover
+    if (!$dialogflow_active && $human_takeover_active && $conversation_id) {
+        $is_human_takeover = sb_dialogflow_is_human_takeover($conversation_id);
+        if ($is_human_takeover) {
+            $time = sb_gmt_now(600, true);
+            $message_fallback = $human_takeover_active ? $human_takeover_settings['message_fallback'] : false;
+            
+            // Check if agent is online
+            $messages = sb_db_get('SELECT A.id, A.message, A.payload, A.user_id, A.creation_time, B.user_type FROM sb_messages A, sb_users B, sb_conversations C WHERE A.conversation_id = ' . sb_db_escape($conversation_id, true) . ' AND A.conversation_id = C.id AND B.id = A.user_id ORDER BY A.id ASC LIMIT 1000', false);
+            $count = count($messages);
+            
+            for ($i = $count - 1; $i > -1; $i--) {
+                if (sb_is_agent($messages[$i]['user_type'], true) && sb_is_user_online($messages[$i]['user_id'])) {
+                    return [true, false];
+                }
+            }
+            
+            if ($message_fallback) {
+                for ($i = $count - 1; $i > -1; $i--) {
+                    if (strpos($messages[$i]['payload'], 'human-takeover-message-fallback')) {
+                        if (strtotime($messages[$i]['creation_time']) > $time) {
+                            $message_fallback = false;
+                        }
+                        break;
+                    }
+                }
+                if ($message_fallback) {
+                    sb_send_message(sb_get_bot_id(), $conversation_id, $message_fallback, $attachments_response, false, ['human-takeover-message-fallback' => true]);
+                    return [true, $message_fallback, false, true];
+                }
+            }
+            
+            if (sb_isset($human_takeover_settings, 'disable_chatbot')) {
+                return [true, false];
+            }
+        }
+    }
+    
+    // Get or create My-Company conversation ID
+    $mycompany_conversation_id = sb_mycompany_assistant_get_conversation_id($conversation_id);
+    if (sb_is_error($mycompany_conversation_id)) {
+        return $mycompany_conversation_id;
+    }
+    
+    // Send message to My-Company Assistant
+    $post_data = [
+        'message' => [
+            'role' => 'user',
+            'content' => $message
+        ],
+        'rag_tools' => ['search_file_knowledge', 'get_file_content'],
+        'conversation_id' => $mycompany_conversation_id
+    ];
+    
+    $response = sb_mycompany_assistant_curl('v3/retrieval/agent', $post_data);
+    
+    // Check for results.messages[0].content structure (My-Company API format)
+    if (isset($response['results']['messages'][0]['content'])) {
+        $response_text = $response['results']['messages'][0]['content'];
+    } 
+    // Check for direct content field (fallback)
+    else if (isset($response['content'])) {
+        $response_text = $response['content'];
+    } else {
+        error_log("⚠️ [MY-COMPANY] API did not return expected content structure");
+        sb_chatbot_log("⚠️ [MY-COMPANY API] No content in response - may need fallback");
+        
+        // Return fallback flag to trigger choice chips or cascade
+        return [true, 'sb-mycompany-fallback', false, false, false, $client_side_payload, $attachments_response];
+    }
+    
+    if (isset($response_text)) {
+        
+        // ✅ FUZZY LOGIC: Check response quality
+        // Ensure message is a string for quality checking
+        $user_message = is_string($message) ? $message : (string) $message;
+        list($is_quality_response, $quality_score, $quality_reasons) = sb_ai_response_quality_check($response_text, $user_message);
+        
+        // Log response with preview (truncated to 100 chars)
+        $response_preview = strlen($response_text) > 100 ? substr($response_text, 0, 100) . '...' : $response_text;
+        $status_icon = $quality_score >= 50 ? '✅' : '⚠️';
+        sb_chatbot_log("{$status_icon} [MY-COMPANY AI] Response: \"{$response_preview}\" | score:{$quality_score}/100");
+        
+        // Check if user explicitly requested human connection
+        $user_requested_human = sb_dialogflow_is_user_requesting_human($message);
+        
+        // If quality is too low and human takeover is active, handle based on mode
+        if (!$is_quality_response && $conversation_id && $human_takeover_active) {
+            error_log("⚠️ [MY-COMPANY] Low quality response detected (score: {$quality_score})");
+            error_log("⚠️ [MY-COMPANY] Quality issues: " . json_encode($quality_reasons));
+            
+            // Check if auto mode is enabled or user explicitly requested human
+            if ($human_takeover_settings['auto'] || $user_requested_human) {
+                $reason = $user_requested_human ? 'user requested' : 'auto mode';
+                sb_chatbot_log("👨‍💼 [HUMAN TAKEOVER] Routing to agent ({$reason}) | conv:{$conversation_id}");
+            } else {
+                sb_chatbot_log("🔘 [CHOICE CHIPS] Showing options: 'Try Sapienta AI' or 'Talk to Real Person' | conv:{$conversation_id}");
+            }
+            
+            // Check if human takeover is not already active
+            if (!sb_dialogflow_is_human_takeover($conversation_id)) {
+                // Return special flag to trigger human takeover in parent function
+                return [true, 'sb-human-takeover', false, false, false, $client_side_payload, $attachments_response, ['quality_score' => $quality_score, 'reasons' => $quality_reasons, 'user_requested_human' => $user_requested_human, 'is_auto' => $human_takeover_settings['auto']]];
+            }
+        }
+        
+        // Save message to database if conversation exists and not in special modes
+        if ($conversation_id && !sb_isset($extra, 'smart_reply') && !sb_isset($extra, 'rewrite')) {
+            // Add quality score to payload for tracking
+            $payload['quality_score'] = $quality_score;
+            sb_send_message(sb_get_bot_id(), $conversation_id, $response_text, $attachments_response, false, $payload);
+        }
+        
+        return [true, $response_text, false, false, false, $client_side_payload, $attachments_response];
+    }
 }
 
 function sb_machinery_assistant_playground_message($messages) {

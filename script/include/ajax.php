@@ -726,12 +726,12 @@ function sb_ajax_execute() {
                 return sb_json_response($human_takeover_response);
             }
             
-            // ✅ CHECK USER AI PREFERENCE: Did user previously choose Sapienta AI?
+            // ✅ CHECK USER AI PROVIDER PREFERENCE: Did user previously choose a specific provider?
             $ai_preference = sb_get_external_setting('ai_preference_' . $conversation_id);
             
             if ($ai_preference === 'openai' && sb_open_ai_key()) {
                 // User previously selected "Try Sapienta AI" - honor their choice
-                sb_chatbot_log("🎯 [AJAX AI PREFERENCE] User prefers OpenAI - routing directly (bypassing Machinery)");
+                sb_chatbot_log("🎯 [AJAX AI PREFERENCE] User prefers OpenAI - routing directly");
                 
                 $response_openai = sb_open_ai_message($message, false, false, $conversation_id, sb_post('extra'), false, $filtered_attachments);
                 
@@ -744,10 +744,50 @@ function sb_ajax_execute() {
                     $human_takeover_response = sb_chatbot_human_takeover($conversation_id, $human_takeover_settings, $message);
                     return sb_json_response($human_takeover_response);
                 }
+            } else if ($ai_preference === 'mycompany' && sb_mycompany_assistant_active()) {
+                // User previously selected My-Company - honor their choice
+                sb_chatbot_log("🎯 [AJAX AI PREFERENCE] User prefers My-Company - routing directly");
+                
+                $response_mycompany = sb_mycompany_assistant_message($message, $conversation_id, sb_post('extra'), $filtered_attachments);
+                
+                if (!sb_is_error($response_mycompany) && $response_mycompany[0] && $response_mycompany[1] != 'sb-mycompany-fallback' && $response_mycompany[1] != 'sb-human-takeover') {
+                    sb_chatbot_log("✅ [AJAX AI PREFERENCE] My-Company provided response");
+                    return sb_json_response($response_mycompany);
+                } else {
+                    sb_chatbot_log("⚠️ [AJAX AI PREFERENCE] My-Company failed - falling back to human takeover");
+                    $human_takeover_settings = sb_dialogflow_get_human_takeover_settings();
+                    $human_takeover_response = sb_chatbot_human_takeover($conversation_id, $human_takeover_settings, $message);
+                    return sb_json_response($human_takeover_response);
+                }
             }
             
-            // ✅ CASCADE LOGIC: Machinery → OpenAI → Human (only if no preference set)
-            $response_machinery = sb_machinery_assistant_message($message, $conversation_id, sb_post('extra'), $filtered_attachments);
+            // ✅ DEBUG: Check provider selection before cascade
+            sb_chatbot_log("🔧 DEBUG: Checking provider selection before cascade");
+            sb_chatbot_log("🔧 DEBUG: sb_mycompany_assistant_active(): " . (sb_mycompany_assistant_active() ? 'TRUE' : 'FALSE'));
+            sb_chatbot_log("🔧 DEBUG: sb_machinery_assistant_is_active(): " . (sb_machinery_assistant_is_active() ? 'TRUE' : 'FALSE'));
+            
+            // ✅ PROVIDER ROUTING: Check which provider is configured
+            if (sb_mycompany_assistant_active()) {
+                sb_chatbot_log("🎯 [AJAX PROVIDER] My-Company is active - routing to My-Company");
+                $response_mycompany = sb_mycompany_assistant_message($message, $conversation_id, sb_post('extra'), $filtered_attachments);
+                
+                if (!sb_is_error($response_mycompany) && $response_mycompany[0] && $response_mycompany[1] != 'sb-mycompany-fallback' && $response_mycompany[1] != 'sb-human-takeover') {
+                    sb_chatbot_log("✅ [AJAX PROVIDER] My-Company provided response");
+                    return sb_json_response($response_mycompany);
+                } else {
+                    sb_chatbot_log("⚠️ [AJAX PROVIDER] My-Company failed - falling back");
+                    // Continue to machinery fallback below
+                }
+            }
+            
+            // ✅ CASCADE LOGIC: Machinery → OpenAI → Human (only if My-Company not active or failed)
+            if (sb_machinery_assistant_is_active()) {
+                sb_chatbot_log("🎯 [AJAX CASCADE] Machinery is active - routing to Machinery");
+                $response_machinery = sb_machinery_assistant_message($message, $conversation_id, sb_post('extra'), $filtered_attachments);
+            } else {
+                sb_chatbot_log("⚠️ [AJAX CASCADE] No AI providers active - skipping to human takeover");
+                $response_machinery = [false, 'sb-machinery-fallback'];
+            }
             
             // ✅ CRITICAL CHECK: Did user explicitly ask for human?
             $user_requested_human = sb_dialogflow_is_user_requesting_human($message);
@@ -818,6 +858,56 @@ function sb_ajax_execute() {
             
             // Normal success response from Machinery
             return sb_json_response($response_machinery);
+        case 'mycompany-assistant-message':
+            if (!sb_mycompany_assistant_active()) {
+                return sb_json_response(sb_error('mycompany-assistant-disabled', 'ajax.php', 'My-Company Assistant is not active'));
+            }
+            $message = $_POST['message'];
+            $attachments = sb_post('attachments', []);
+            $conversation_id = sb_post('conversation_id');
+            sb_chatbot_log("🔧 DEBUG: AJAX mycompany-assistant-message triggered");
+            sb_chatbot_log("🔧 DEBUG: Message: '{$message}'");
+            sb_chatbot_log("🔧 DEBUG: Attachments count: " . count($attachments));
+            
+            // Filter out voice attachments (same as machinery)
+            $filtered_attachments = [];
+            foreach ($attachments as $attachment) {
+                if (strpos($attachment[0], 'voice_message') === false) {
+                    $filtered_attachments[] = $attachment;
+                }
+            }
+            
+            // Call My-Company Assistant directly
+            $response_mycompany = sb_mycompany_assistant_message($message, $conversation_id, sb_post('extra'), $filtered_attachments);
+            
+            if (sb_is_error($response_mycompany)) {
+                sb_chatbot_log("❌ [MY-COMPANY API] Error: " . json_encode($response_mycompany));
+                return sb_json_response($response_mycompany);
+            }
+            
+            // Handle fallback responses
+            if ($response_mycompany[1] == 'sb-mycompany-fallback') {
+                // My-Company API failed/timeout → Auto-fallback to OpenAI or human
+                sb_chatbot_log("⚠️ [AJAX] My-Company timeout - cascading to OpenAI | conv:{$conversation_id}");
+                $response_openai = sb_open_ai_message($message, false, false, $conversation_id, sb_post('extra'), false, $filtered_attachments);
+                
+                if (!sb_is_error($response_openai) && $response_openai[0]) {
+                    return sb_json_response($response_openai);
+                } else {
+                    error_log("❌ [AUTO FALLBACK] OpenAI also failed - routing to human takeover");
+                    $human_takeover_settings = sb_dialogflow_get_human_takeover_settings();
+                    $human_takeover_response = sb_chatbot_human_takeover($conversation_id, $human_takeover_settings, $message);
+                    return sb_json_response($human_takeover_response);
+                }
+            } else if ($response_mycompany[1] == 'sb-human-takeover') {
+                // Low quality response → handle human takeover
+                $human_takeover_settings = sb_dialogflow_get_human_takeover_settings();
+                $human_takeover_response = sb_chatbot_human_takeover($conversation_id, $human_takeover_settings, $message);
+                return sb_json_response($human_takeover_response);
+            }
+            
+            // Normal success response from My-Company
+            return sb_json_response($response_mycompany);
         case 'remove-email-cron':
             return sb_json_response(sb_remove_email_cron($_POST['conversation_id']));
         case 'envato':

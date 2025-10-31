@@ -1583,7 +1583,19 @@ function sb_messaging_platforms_functions($conversation_id, $message, $attachmen
                     sb_chatbot_log("❌ [OPENAI FAIL] Request failed - routing to human takeover | conv:{$conversation_id}");
                     $human_takeover = true;
                 }
-            } else if ($machinery_assistant_active) {
+            } else if ($ai_preference === 'mycompany' && sb_mycompany_assistant_active()) {
+                // User previously selected My-Company - honor their choice
+                $msg_preview = strlen($message) > 50 ? substr($message, 0, 50) . '...' : $message;
+                sb_chatbot_log("🎯 [MY-COMPANY AI] Persistent routing: '{$msg_preview}' | conv:{$conversation_id} (user preference)");
+                $response_mycompany = sb_mycompany_assistant_message($message, $conversation_id, ['messaging-app' => $source_name], $attachments);
+                if ($response_mycompany[0] && $response_mycompany[1] != 'sb-mycompany-fallback' && $response_mycompany[1] != 'sb-human-takeover') {
+                    $messages = is_string($response_mycompany[1]) ? [['message' => $response_mycompany[1], 'attachments' => sb_isset($response_mycompany, 6)]] : (isset($response_mycompany[1]['message']) ? [$response_mycompany[1]] : sb_isset($response_mycompany[1], 'messages', is_array($response_mycompany[1]) ? $response_mycompany[1] : []));
+                    $human_takeover = false;
+                } else {
+                    sb_chatbot_log("❌ [MY-COMPANY FAIL] Request failed - routing to human takeover | conv:{$conversation_id}");
+                    $human_takeover = true;
+                }
+            } else if (sb_machinery_assistant_is_active()) {
                 sb_chatbot_log("🔧 DEBUG: Provider Chosen - MACHINERY ASSISTANT");
                 
                 // ✅ SMART ROUTING: Check if user clicked "Try Sapienta AI" from choice chips
