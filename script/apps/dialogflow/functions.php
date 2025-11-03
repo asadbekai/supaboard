@@ -5506,7 +5506,19 @@ function sb_machinery_assistant_playground_message($messages) {
         $conversation_id = sb_machinery_assistant_dummy_data($messages);
         $message = $messages[$count - 1][1];
         
-        $response = sb_machinery_assistant_message($message, $conversation_id);
+        // Check provider setting to route to correct assistant
+        $provider = sb_get_multi_setting('machinery-assistant', 'machinery-assistant-provider', 'machinery-ai');
+        
+        if ($provider === 'my-company' && sb_mycompany_assistant_active()) {
+            // Use My-Company Assistant
+            $response = sb_mycompany_assistant_message($message, $conversation_id);
+        } else if ($provider === 'machinery-ai' && sb_machinery_assistant_is_active()) {
+            // Use Machinery Assistant
+            $response = sb_machinery_assistant_message($message, $conversation_id);
+        } else {
+            // No AI assistant configured
+            return sb_error('machinery-assistant-error', 'sb_machinery_assistant_playground_message', 'No AI assistant was configured');
+        }
         
         if (!sb_is_error($response)) {
             $response[1] = $response[0] ? preg_replace("/(\n){3,}/", "\n\n", str_replace(["\r", "\t"], "", is_string($response[1]) || empty($response[1][0]) ? $response[1] : $response[1][0]['message'])) : sb_isset(sb_isset($response[1], 'error'), 'message');
