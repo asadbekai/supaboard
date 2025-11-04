@@ -8805,27 +8805,24 @@ console.log('Document object exists:', typeof document !== 'undefined');
                             sub_id: 'machinery-assistant-active'
                         }, (assistantActive) => {
                             console.log('🔧 DEBUG: AI Assistant active check:', assistantActive);
+                            console.log('🔧 DEBUG: AI Assistant active type:', typeof assistantActive);
                             
-                            if (assistantActive) {
+                            // Convert checkbox value to boolean (handle string "true"/"false", "1"/"0", boolean, or null/undefined)
+                            let isActive = false;
+                            if (assistantActive === true || assistantActive === 'true' || assistantActive === '1' || assistantActive === 1) {
+                                isActive = true;
+                            }
+                            console.log('🔧 DEBUG: AI Assistant active converted:', isActive);
+                            
+                            if (isActive) {
                                 // Check which provider is configured
                                 if (provider === 'my-company') {
-                                    // Check My-Company API key
-                                    SBF.ajax({
-                                        function: 'get-multi-setting',
-                                        id: 'machinery-assistant',
-                                        sub_id: 'machinery-assistant-api-key'
-                                    }, (myCompanyApiKey) => {
-                                        console.log('🔧 DEBUG: My-Company API key check:', myCompanyApiKey ? 'SET' : 'EMPTY');
-                                        
-                                        if (myCompanyApiKey) {
-                                            isAIAssistantActive = true;
-                                            playgroundFunction = 'machinery-assistant-playground-message';
-                                            console.log('🔧 DEBUG: Using My-Company Assistant playground');
-                                            executePlaygroundRequest();
-                                        } else {
-                                            checkOpenAIFallback();
-                                        }
-                                    });
+                                    // For my-company provider with middleware, API key is not required
+                                    // Skip API key check - middleware handles authentication
+                                    isAIAssistantActive = true;
+                                    playgroundFunction = 'machinery-assistant-playground-message';
+                                    console.log('🔧 DEBUG: Using My-Company Assistant playground (middleware mode - no API key required)');
+                                    executePlaygroundRequest();
                                 } else {
                                     // Check Machinery API key (default provider is machinery-ai)
                                     SBF.ajax({
@@ -8853,23 +8850,32 @@ console.log('Document object exists:', typeof document !== 'undefined');
                     
                     // Function to check OpenAI/Sapienta AI as fallback
                     function checkOpenAIFallback() {
+                        // Check if Sapienta AI is active (checkbox) - middleware doesn't require a key
                         SBF.ajax({
                             function: 'get-multi-setting',
                             id: 'open-ai',
-                            sub_id: 'open-ai-key'
-                        }, (openAIKey) => {
-                            console.log('🔧 DEBUG: OpenAI key check:', openAIKey ? 'SET' : 'EMPTY');
-                            if (openAIKey) {
+                            sub_id: 'open-ai-active'
+                        }, (openAIActive) => {
+                            console.log('🔧 DEBUG: Sapienta AI active checkbox check:', openAIActive);
+                            
+                            // Convert checkbox value to boolean
+                            let isOpenAIActiveCheckbox = false;
+                            if (openAIActive === true || openAIActive === 'true' || openAIActive === '1' || openAIActive === 1) {
+                                isOpenAIActiveCheckbox = true;
+                            }
+                            console.log('🔧 DEBUG: Sapienta AI active checkbox converted:', isOpenAIActiveCheckbox);
+                            
+                            if (isOpenAIActiveCheckbox) {
+                                // Sapienta AI is active (with middleware, no key required)
                                 isOpenAIActive = true;
                                 playgroundFunction = 'open-ai-playground-message';
-                                console.log('🔧 DEBUG: Using OpenAI/Sapienta AI playground');
+                                console.log('🔧 DEBUG: Using OpenAI/Sapienta AI playground (middleware mode)');
+                                executePlaygroundRequest();
                             } else {
                                 console.log('❌ DEBUG: No AI assistant configured');
                                 infoPanel(sb_('No AI assistant was configured'));
                                 $('.sb-playground-editor [data-value="send"]').sbLoading(false);
-                                return;
                             }
-                            executePlaygroundRequest();
                         });
                     }
                     
@@ -8877,7 +8883,7 @@ console.log('Document object exists:', typeof document !== 'undefined');
                     function executePlaygroundRequest() {
                         console.log('🔧 DEBUG: Executing playground request with function:', playgroundFunction);
                         console.log('🔧 DEBUG: AI Assistant Active:', isAIAssistantActive);
-                        console.log('🔧 DEBUG: OpenAI Active:', isOpenAIActive);
+                        console.log('🔧 DEBUG: Sapienta AI Active:', isOpenAIActive);
                         
                         SBF.ajax({
                             function: playgroundFunction,
@@ -8907,8 +8913,14 @@ console.log('Document object exists:', typeof document !== 'undefined');
                                     conversations_admin_list_ul.find(`[data-conversation-id="${response[8]}"]`).remove();
                                 }
                             } else {
-                                infoPanel(response);
-                                console.error(response);
+                                // If AI Assistant failed and we haven't tried OpenAI yet, fall back to Sapienta AI
+                                if (playgroundFunction === 'machinery-assistant-playground-message' && !isOpenAIActive) {
+                                    console.log('🔧 DEBUG: AI Assistant failed, falling back to Sapienta AI');
+                                    checkOpenAIFallback();
+                                } else {
+                                    infoPanel(response);
+                                    console.error(response);
+                                }
                             }
                             // Use the button reference from the outer scope
                             $('.sb-playground-editor [data-value="send"]').sbLoading(false);
