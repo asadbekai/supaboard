@@ -8869,7 +8869,7 @@ console.log('Document object exists:', typeof document !== 'undefined');
                                 // Sapienta AI is active (with middleware, no key required)
                                 isOpenAIActive = true;
                                 playgroundFunction = 'open-ai-playground-message';
-                                console.log('🔧 DEBUG: Using OpenAI/Sapienta AI playground (middleware mode)');
+                                console.log('🔧 DEBUG: Using Sapienta AI playground (middleware mode)');
                                 executePlaygroundRequest();
                             } else {
                                 console.log('❌ DEBUG: No AI assistant configured');
@@ -8881,7 +8881,6 @@ console.log('Document object exists:', typeof document !== 'undefined');
                     
                     // Function to execute the actual playground request
                     function executePlaygroundRequest() {
-                        console.log('🔧 DEBUG: Executing playground request with function:', playgroundFunction);
                         console.log('🔧 DEBUG: AI Assistant Active:', isAIAssistantActive);
                         console.log('🔧 DEBUG: Sapienta AI Active:', isOpenAIActive);
                         

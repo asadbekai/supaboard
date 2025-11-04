@@ -1691,10 +1691,23 @@ function sb_messaging_platforms_functions($conversation_id, $message, $attachmen
                     }
                 }
             } else {
+                // Default fallback: Call OpenAI directly
+                sb_chatbot_log("🎯 [DEFAULT AI] No specific AI provider active - falling back to OpenAI | conv:{$conversation_id}");
+                sb_chatbot_log("   dialogflow_active: " . ($dialogflow_active ? 'YES' : 'NO'));
+                sb_chatbot_log("   open_ai_active: " . ($open_ai_active ? 'YES' : 'NO'));
+                sb_chatbot_log("   machinery_active: " . (sb_machinery_assistant_is_active() ? 'YES' : 'NO'));
+                sb_chatbot_log("   mycompany_active: " . (sb_mycompany_assistant_active() ? 'YES' : 'NO'));
+                sb_chatbot_log("   ai_preference: " . ($ai_preference ? $ai_preference : 'NONE'));
+                
                 $response_open_ai = sb_open_ai_message($message, false, false, $conversation_id, ['messaging-app' => $source_name], $voice_message, $attachments);
                 if ($response_open_ai[0]) {
+                    $openai_resp = is_string($response_open_ai[1]) ? $response_open_ai[1] : (isset($response_open_ai[1]['message']) ? $response_open_ai[1]['message'] : '');
+                    $openai_preview = strlen($openai_resp) > 100 ? substr($openai_resp, 0, 100) . '...' : $openai_resp;
+                    sb_chatbot_log("✅ [DEFAULT AI] OpenAI response: \"{$openai_preview}\" | conv:{$conversation_id}");
                     $messages = is_string($response_open_ai[1]) ? [['message' => $response_open_ai[1], 'attachments' => sb_isset($response_open_ai, 6)]] : (isset($response_open_ai[1]['message']) ? [$response_open_ai[1]] : sb_isset($response_open_ai[1], 'messages', is_array($response_open_ai[1]) ? $response_open_ai[1] : []));
                     $human_takeover = !empty($response_open_ai[3]);
+                } else {
+                    sb_chatbot_log("❌ [DEFAULT AI] OpenAI failed | conv:{$conversation_id}");
                 }
             }
             for ($i = 0; $i < count($messages); $i++) {

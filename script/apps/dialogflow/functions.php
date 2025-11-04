@@ -1482,10 +1482,17 @@ function sb_generate_sitemap($url) {
 
 function sb_open_ai_curl($url_part, $post_fields = [], $type = 'POST', $conversation_id = false) {
     if (sb_cloud_membership_has_credits('open-ai')) {
-        // Always use external middleware endpoint
-        $external_endpoint_url = sb_get_multi_setting('open-ai', 'open-ai-external-endpoint-url');
+        // Get middleware endpoint URL (auto-detects from env, config, or settings)
+        $external_endpoint_url = sb_get_middleware_ngrok_url();
+        
+        error_log("🔍 [OPENAI CURL DEBUG] url_part: {$url_part}");
+        error_log("🔍 [OPENAI CURL DEBUG] external_endpoint_url: " . ($external_endpoint_url ? $external_endpoint_url : 'NULL'));
+        error_log("🔍 [OPENAI CURL DEBUG] conversation_id: " . ($conversation_id ? $conversation_id : 'NULL'));
         
         if ($external_endpoint_url) {
+            // Log which URL is being used for debugging
+            error_log("🌐 [OPENAI MIDDLEWARE] Using endpoint: {$external_endpoint_url}");
+            
             // Use external middleware endpoint
             global $SB_LOGIN;
             $admin_token = sb_isset($SB_LOGIN, 'token', '');
@@ -1505,6 +1512,7 @@ function sb_open_ai_curl($url_part, $post_fields = [], $type = 'POST', $conversa
             if (isset($response['success']) && $response['success']) {
                 $response = $response['response'];
             } else if (isset($response['error'])) {
+                error_log("❌ [OPENAI MIDDLEWARE] Error: " . json_encode($response));
                 return sb_error('external-endpoint-error', 'sb_open_ai_curl', $response);
             }
         } else {
@@ -1562,6 +1570,14 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
     $message = $audio ? sb_open_ai_audio_to_text($audio, $language, sb_isset($extra, 'user_id'), false, $conversation_id) : (is_string($message) ? trim($message) : $message);
     $message_ = '';
     $attachments = sb_json_array($attachments);
+    
+    // Convert attachment URLs to ngrok URLs BEFORE processing
+    for ($i = 0; $i < count($attachments); $i++) {
+        if (strpos($attachments[$i][0], 'voice_message') === false && isset($attachments[$i][1])) {
+            $attachments[$i][1] = sb_convert_local_urls_to_ngrok($attachments[$i][1]);
+        }
+    }
+    
     if (!$is_embeddings) {
         for ($i = 0; $i < count($attachments); $i++) {
             if (strpos($attachments[$i][0], 'voice_message') === false) {
@@ -1572,6 +1588,28 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
             $message = trim(str_replace('..', '.', $message . ($message ? '.' : '') . ' ' . substr($message_, 0, -2)));
         }
     }
+    
+    // Convert local image URLs in the current message to ngrok URLs (redundant now but safe)
+    if (is_string($message)) {
+        $message = sb_convert_local_urls_to_ngrok($message);
+    }
+    
+    // If message is empty but has image attachments, add default prompt
+    $message_for_check = is_string($message) ? $message : (isset($message['user_prompt']) ? $message['user_prompt'] : '');
+    if (empty(trim($message_for_check)) && !empty($attachments)) {
+        $has_images = false;
+        foreach ($attachments as $att) {
+            if (isset($att[1]) && preg_match('/\.(jpe?g|png|webp|gif|bmp|tiff?)$/i', $att[1])) {
+                $has_images = true;
+                break;
+            }
+        }
+        if ($has_images) {
+            $message = "What's in this image? Please describe it in detail.";
+            error_log("📸 [OPENAI] Image-only message - added default prompt: '{$message}'");
+        }
+    }
+    
     if (empty($message)) {
         return [true, false, false, false];
     }
@@ -1583,9 +1621,14 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
         sb_chatbot_log("🤖 [OPENAI AI] Request: '{$msg_preview}' | conv:{$conversation_id} | attachments:{$att_count}");
     }
     
-    if (sb_is_cloud()) {
+    $is_cloud = sb_is_cloud();
+    error_log("🔍 [CLOUD CHECK] is_cloud: " . ($is_cloud ? 'YES' : 'NO'));
+    if ($is_cloud) {
         sb_cloud_membership_validation(true);
-        if (!sb_cloud_membership_has_credits('open-ai')) {
+        $has_credits = sb_cloud_membership_has_credits('open-ai');
+        error_log("🔍 [CREDITS CHECK] has_credits: " . ($has_credits ? 'YES' : 'NO'));
+        if (!$has_credits) {
+            error_log("⛔ [EARLY RETURN] No credits available");
             return sb_error('no-credits', 'sb_open_ai_message');
         }
     }
@@ -1619,11 +1662,13 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
     }
     if (!$dialogflow_active) {
         $is_human_takeover = !$is_rewrite && !$is_scraping && !$is_smart_reply && $conversation_id && $SB_OPEN_AI_PLAYGROUND === null && sb_dialogflow_is_human_takeover($conversation_id);
+        error_log("🔍 [HUMAN TAKEOVER CHECK] is_human_takeover: " . ($is_human_takeover ? 'YES' : 'NO') . " | count: {$count} | human_takeover_active: " . ($human_takeover_active ? 'YES' : 'NO'));
         if ($is_human_takeover && $count) {
             $time = sb_gmt_now(600, true);
             $message_fallback = $human_takeover_active ? $human_takeover_settings['message_fallback'] : false;
             for ($i = $count - 1; $i > -1; $i--) {
                 if (sb_is_agent($messages[$i]['user_type'], true) && sb_is_user_online($messages[$i]['user_id'])) {
+                    error_log("⛔ [EARLY RETURN] Agent online - returning without AI response");
                     return [true, false];
                 }
             }
@@ -1637,13 +1682,16 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
                     }
                 }
                 if ($message_fallback) {
+                    error_log("⛔ [EARLY RETURN] Sending fallback message");
                     sb_send_message(sb_get_bot_id(), $conversation_id, $message_fallback, $attachments_response, false, ['human-takeover-message-fallback' => true]);
                     return [true, $message_fallback, $token, true];
                 }
             }
             if (sb_isset($human_takeover_settings, 'disable_chatbot')) {
+                error_log("⛔ [EARLY RETURN] Chatbot disabled during human takeover");
                 return [true, false];
             }
+            error_log("✅ [HUMAN TAKEOVER] Passed all checks - continuing to AI");
         }
 
         // Human takeover messaging apps
@@ -1755,7 +1803,17 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
     }
 
     // Embeddings
-    if (!$is_embeddings && !$flows_structured_output && !$is_rewrite && !$is_scraping && !$response && !$is_chips_response && in_array($open_ai_mode, ['sources', 'all', ''])) { // Deprecated. Remove All
+    // Skip embeddings if there are image attachments (vision mode)
+    $has_image_attachments = false;
+    foreach ($attachments as $att) {
+        if (isset($att[1]) && preg_match('/\.(jpe?g|png|webp|gif|bmp|tiff?)$/i', $att[1])) {
+            $has_image_attachments = true;
+            error_log("🖼️  [EMBEDDINGS SKIP] Image attachment detected - skipping embeddings, will use direct chat/vision");
+            break;
+        }
+    }
+    
+    if (!$is_embeddings && !$flows_structured_output && !$is_rewrite && !$is_scraping && !$response && !$is_chips_response && !$has_image_attachments && in_array($open_ai_mode, ['sources', 'all', ''])) { // Deprecated. Remove All
         $extra_embeddings = ['conversation_id' => $conversation_id, 'user_id' => $user_id, 'attachments' => $attachments];
         if ($is_smart_reply) {
             $extra_embeddings['smart_reply'] = true;
@@ -1844,8 +1902,13 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
             }
         }
         $is_embedding_response = true;
+        error_log("📊 [EMBEDDINGS RESULT] response: " . ($response ? 'HAS CONTENT' : 'EMPTY') . " | is_embedding_response: true");
     }
+    
+    error_log("🔍 [RESPONSE CHECK] is_chips_response: " . ($is_chips_response ? 'YES' : 'NO') . " | flows_structured_output: " . ($flows_structured_output ? 'YES' : 'NO') . " | response: " . ($response ? 'EXISTS' : 'EMPTY'));
+    
     if ($is_chips_response || $flows_structured_output || !$response) {
+        error_log("✅ [FALLBACK TO CHAT] Entering regular chat completion block");
         $is_function_calling_only = !$is_chips_response && !$flows_structured_output && !$response && !$is_embeddings && !$is_rewrite && !$is_scraping && $open_ai_mode == 'sources';
         $max_tokens = intval($max_tokens ? $max_tokens : sb_isset($settings, 'open-ai-tokens', 150));
         $is_translations = sb_get_multi_setting('google', 'google-translation');
@@ -1888,6 +1951,10 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
         }
         for ($i = $count - 1; $i > -1; $i--) {
             $message_text = $messages[$i]['message'];
+            
+            // Convert local image URLs in message text to ngrok URLs
+            $message_text = sb_convert_local_urls_to_ngrok($message_text);
+            
             if (intval(($open_ai_length + strlen($message_text)) / 4) < $open_ai_max_tokens) {
                 if (sb_open_ai_is_valid($message_text) || $is_scraping) {
                     $message_is_agent = sb_is_agent($messages[$i]['user_type']);
@@ -1906,7 +1973,8 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
         }
 
         // Vision
-        if (!$is_smart_reply && !$is_rewrite && !$is_google_search && !$is_scraping && in_array($model, ['gpt-4.1-nano', 'gpt-4.1-mini', 'gpt-4.1', 'gpt-4o-mini', 'gpt-4o', 'gpt-4', 'gpt-4-32k']) && sb_isset($settings, 'open-ai-vision')) {
+        if (!$is_smart_reply && !$is_rewrite && !$is_google_search && !$is_scraping && in_array($model, ['gpt-5-nano', 'gpt-5-mini', 'gpt-5', 'gpt-4.1-nano', 'gpt-4.1-mini', 'gpt-4.1', 'gpt-4o-mini', 'gpt-4o', 'gpt-4', 'gpt-4-32k']) && sb_isset($settings, 'open-ai-vision')) {
+            error_log("🖼️  [VISION API] Vision enabled for model: {$model} | attachments: " . count($attachments));
             foreach ($attachments as $attachment) {
                 if (preg_match('/\.(jpe?g|png|webp|gif|bmp|tiff?)$/i', $attachment[1])) {
                     // Convert local URLs to MinIO ngrok URLs for AI access
@@ -1970,8 +2038,16 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
         }
 
         if (empty($query_messages)) {
-            return [false, false];
+            // Fallback: ensure at least current message is included
+            if ($chat_model && is_string($message)) {
+                $query_messages = [['role' => 'user', 'content' => $message]];
+                error_log("⚠️  [OPENAI FALLBACK] query_messages was empty - added current message as fallback");
+            } else {
+                error_log("❌ [OPENAI ERROR] query_messages is empty and no fallback possible");
+                return [false, false];
+            }
         }
+        error_log("✅ [OPENAI MESSAGES] Built " . count($query_messages) . " messages for API call");
         if ($chat_model) {
             if ($first_message) {
                 array_unshift($query_messages, $first_message);
@@ -1998,7 +2074,7 @@ function sb_open_ai_message($message, $max_tokens = false, $model = false, $conv
             }
 
             // Function calling
-            if (!$is_smart_reply && !$is_rewrite && !$is_google_search && !$is_scraping && in_array($model, ['gpt-4.1-nano', 'gpt-4.1-mini', 'gpt-4.1', 'o3-mini', 'o4-mini', 'o1', 'gpt-4o-mini', 'gpt-4o', 'gpt-4', 'gpt-4-32k'])) {
+            if (!$is_smart_reply && !$is_rewrite && !$is_google_search && !$is_scraping && in_array($model, ['gpt-5-nano', 'gpt-5-mini', 'gpt-5', 'gpt-4.1-nano', 'gpt-4.1-mini', 'gpt-4.1', 'o3-mini', 'o4-mini', 'o1', 'gpt-4o-mini', 'gpt-4o', 'gpt-4', 'gpt-4-32k'])) {
                 if ($human_takeover_active) {
                     $query['tools'] = [['type' => 'function', 'function' => ['name' => 'sb-human-takeover', 'description' => 'I want to contact a human support agent or team member. I want human support. How can I have support?', 'parameters' => ['type' => 'object', 'properties' => json_decode('{}'), 'required' => []]]]];
                 }
@@ -3614,8 +3690,8 @@ function sb_open_ai_audio_to_text($path_or_url, $audio_language = false, $user_i
     $audio_language = sb_isset(['br' => 'pt'], $audio_language, $audio_language);
     error_log("🎙️ [VOICE TRANSCRIPTION DEBUG] Audio language: {$audio_language}");
     
-    // Always use external middleware endpoint
-    $external_endpoint_url = sb_get_multi_setting('open-ai', 'open-ai-external-endpoint-url');
+    // Get middleware endpoint URL (auto-detects from env, config, or settings)
+    $external_endpoint_url = sb_get_middleware_ngrok_url();
     
     if ($external_endpoint_url) {
         error_log("🌐 [VOICE TRANSCRIPTION DEBUG] Using middleware endpoint: {$external_endpoint_url}");
@@ -5156,19 +5232,97 @@ function sb_mycompany_assistant_key() {
     return $is_manual_sync ? trim($api_key) : '';
 }
 
+function sb_convert_local_urls_to_ngrok($text) {
+    if (empty($text) || !is_string($text)) {
+        return $text;
+    }
+    
+    $original_text = $text;
+    
+    // Pattern to match local image URLs (supports various formats)
+    if (preg_match_all('/(https?:\/\/[^\/\s]+)?\/?(script\/)?uploads\/([^\/\s]+)\/([^\s]+\.(jpe?g|png|webp|gif|bmp|tiff?))/i', $text, $matches, PREG_SET_ORDER)) {
+        error_log("🔍 [URL CONVERSION] Found " . count($matches) . " local image URLs to convert");
+        
+        foreach ($matches as $match) {
+            $original_url = $match[0];
+            $date_folder = $match[3];  // e.g., "04-11-25"
+            $filename = $match[4];     // e.g., "98316797057_837852112087232.jpg"
+            
+            error_log("🔍 [URL CONVERSION] Processing: {$original_url}");
+            error_log("   Date folder: {$date_folder}, Filename: {$filename}");
+            
+            // Convert date format from DD-MM-YY to YYYY/MM/DD
+            if (preg_match('/^(\d{2})-(\d{2})-(\d{2})$/', $date_folder, $date_parts)) {
+                $day = $date_parts[1];
+                $month = $date_parts[2];
+                $year = '20' . $date_parts[3];  // Assume 20xx for 2-digit year
+                $minio_date_path = $year . '/' . $month . '/' . $day;
+            } else {
+                // Fallback to current date if parsing fails
+                $minio_date_path = date('Y/m/d');
+                error_log("⚠️  [URL CONVERSION] Date parse failed, using fallback: {$minio_date_path}");
+            }
+            
+            // Construct MinIO ngrok URL
+            $minio_base = sb_get_minio_ngrok_url();
+            $minio_url = $minio_base . '/images-test/uploads/' . $minio_date_path . '/' . $filename;
+            
+            // Replace local URL with ngrok URL
+            $text = str_replace($original_url, $minio_url, $text);
+            error_log("✅ [URL CONVERSION] {$original_url} → {$minio_url}");
+        }
+    }
+    
+    if ($original_text !== $text) {
+        error_log("📝 [URL CONVERSION] Text modified - URLs converted successfully");
+    }
+    
+    return $text;
+}
+
 function sb_get_minio_ngrok_url() {
     // Try to get current ngrok URL from minio-upload.php
     $minio_upload_file = __DIR__ . '/../../account/minio-upload.php';
     if (file_exists($minio_upload_file)) {
         $content = file_get_contents($minio_upload_file);
-        if (preg_match('/\$ngrok_url = \'([^\']+)\'/', $content, $matches)) {
-            $base_url = dirname($matches[1]); // Remove the bucket/object part
+        if (preg_match('/\$ngrok_url = \'(https?:\/\/[^\/\']+)/', $content, $matches)) {
+            // Extract just the domain, not the full path
+            $base_url = $matches[1];
+            error_log("🔍 [MINIO NGROK] Extracted base URL: {$base_url}");
             return $base_url;
         }
     }
     
     // Fallback to hardcoded URL if extraction fails
+    error_log("⚠️  [MINIO NGROK] Using fallback URL");
     return 'https://aa9b12522a2e.ngrok-free.app';
+}
+
+function sb_get_middleware_ngrok_url() {
+    // 1. Try environment variable first
+    $env_url = getenv('SAPIENTA_AI_MIDDLEWARE_URL');
+    if ($env_url && !empty(trim($env_url)) && strpos($env_url, 'your-ngrok-url') === false) {
+        error_log("🔍 [MIDDLEWARE URL] Using ENV: {$env_url}");
+        return rtrim($env_url, '/');
+    }
+    
+    // 2. Try config constant
+    if (defined('SAPIENTA_AI_MIDDLEWARE_URL') && SAPIENTA_AI_MIDDLEWARE_URL && strpos(SAPIENTA_AI_MIDDLEWARE_URL, 'your-ngrok-url') === false) {
+        error_log("🔍 [MIDDLEWARE URL] Using CONFIG: " . SAPIENTA_AI_MIDDLEWARE_URL);
+        return rtrim(SAPIENTA_AI_MIDDLEWARE_URL, '/');
+    }
+    
+    // 3. Try from settings (configured in admin panel)
+    $external_endpoint_url = sb_get_multi_setting('open-ai', 'open-ai-external-endpoint-url');
+    error_log("🔍 [MIDDLEWARE URL] Checking settings 'open-ai' -> 'open-ai-external-endpoint-url': " . ($external_endpoint_url ? $external_endpoint_url : 'NULL'));
+    if ($external_endpoint_url && !empty(trim($external_endpoint_url))) {
+        error_log("✅ [MIDDLEWARE URL] Using SETTINGS: {$external_endpoint_url}");
+        return rtrim($external_endpoint_url, '/');
+    }
+    
+    // 4. Fallback to production URL
+    error_log("⚠️  [MIDDLEWARE URL] Using FALLBACK: https://sb-dev.sapienta.ai/api/ai");
+    return 'https://sb-dev.sapienta.ai/api/ai';
 }
 
 function sb_mycompany_assistant_active() {
