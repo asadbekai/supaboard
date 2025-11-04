@@ -1595,6 +1595,30 @@ function sb_messaging_platforms_functions($conversation_id, $message, $attachmen
                     sb_chatbot_log("❌ [MY-COMPANY FAIL] Request failed - routing to human takeover | conv:{$conversation_id}");
                     $human_takeover = true;
                 }
+            } else if (sb_mycompany_assistant_active()) {
+                // My-Company is active - use it as primary provider
+                sb_chatbot_log("🎯 [MY-COMPANY AI] Primary routing: '{$message}' | conv:{$conversation_id}");
+                $response_mycompany = sb_mycompany_assistant_message($message, $conversation_id, ['messaging-app' => $source_name], $attachments);
+                if ($response_mycompany[0] && $response_mycompany[1] != 'sb-mycompany-fallback' && $response_mycompany[1] != 'sb-human-takeover') {
+                    $messages = is_string($response_mycompany[1]) ? [['message' => $response_mycompany[1], 'attachments' => sb_isset($response_mycompany, 6)]] : (isset($response_mycompany[1]['message']) ? [$response_mycompany[1]] : sb_isset($response_mycompany[1], 'messages', is_array($response_mycompany[1]) ? $response_mycompany[1] : []));
+                    $human_takeover = false;
+                    sb_chatbot_log("✅ [MY-COMPANY AI] Response provided | conv:{$conversation_id}");
+                } else {
+                    sb_chatbot_log("❌ [MY-COMPANY FAIL] Request failed - routing to fallback | conv:{$conversation_id}");
+                    // Fallback to OpenAI if My-Company fails
+                    if ($open_ai_active) {
+                        sb_chatbot_log("🔄 [MY-COMPANY FALLBACK] Cascading to OpenAI | conv:{$conversation_id}");
+                        $response_open_ai = sb_open_ai_message($message, false, false, $conversation_id, ['messaging-app' => $source_name], $voice_message, $attachments);
+                        if ($response_open_ai[0]) {
+                            $messages = is_string($response_open_ai[1]) ? [['message' => $response_open_ai[1], 'attachments' => sb_isset($response_open_ai, 6)]] : (isset($response_open_ai[1]['message']) ? [$response_open_ai[1]] : sb_isset($response_open_ai[1], 'messages', is_array($response_open_ai[1]) ? $response_open_ai[1] : []));
+                            $human_takeover = !empty($response_open_ai[3]);
+                        } else {
+                            $human_takeover = true;
+                        }
+                    } else {
+                        $human_takeover = true;
+                    }
+                }
             } else if (sb_machinery_assistant_is_active()) {
                 sb_chatbot_log("🔧 DEBUG: Provider Chosen - MACHINERY ASSISTANT");
                 
