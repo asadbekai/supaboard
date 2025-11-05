@@ -1724,7 +1724,7 @@ function sb_messaging_platforms_functions($conversation_id, $message, $attachmen
                 sb_chatbot_log("   ai_preference: " . ($ai_preference ? $ai_preference : 'NONE'));
                 
                 $response_open_ai = sb_open_ai_message($message, false, false, $conversation_id, ['messaging-app' => $source_name], $voice_message, $attachments);
-                if ($response_open_ai[0]) {
+                if (!sb_is_error($response_open_ai) && $response_open_ai[0]) {
                     $openai_resp = is_string($response_open_ai[1]) ? $response_open_ai[1] : (isset($response_open_ai[1]['message']) ? $response_open_ai[1]['message'] : '');
                     $openai_preview = strlen($openai_resp) > 100 ? substr($openai_resp, 0, 100) . '...' : $openai_resp;
                     sb_chatbot_log("✅ [DEFAULT AI] OpenAI response: \"{$openai_preview}\" | conv:{$conversation_id}");

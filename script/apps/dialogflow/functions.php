@@ -5287,7 +5287,7 @@ function sb_get_minio_ngrok_url() {
         $content = file_get_contents($minio_upload_file);
         if (preg_match('/\$ngrok_url = \'(https?:\/\/[^\/\']+)/', $content, $matches)) {
             // Extract just the domain, not the full path
-            $base_url = $matches[1];
+            $base_url = rtrim($matches[1], '/');
             error_log("🔍 [MINIO NGROK] Extracted base URL: {$base_url}");
             return $base_url;
         }
@@ -5295,7 +5295,7 @@ function sb_get_minio_ngrok_url() {
     
     // Fallback to hardcoded URL if extraction fails
     error_log("⚠️  [MINIO NGROK] Using fallback URL");
-    return 'https://aa9b12522a2e.ngrok-free.app';
+    return 'https://d0fa175b7046.ngrok-free.app';
 }
 
 function sb_get_middleware_ngrok_url() {
@@ -5321,8 +5321,8 @@ function sb_get_middleware_ngrok_url() {
     }
     
     // 4. Fallback to production URL
-    error_log("⚠️  [MIDDLEWARE URL] Using FALLBACK: https://sb-dev.sapienta.ai/api/ai");
-    return 'https://sb-dev.sapienta.ai/api/ai';
+    error_log("⚠️  [MIDDLEWARE URL] Using FALLBACK: https://supa-board.sapienta.ai/api/ai");
+    return 'https://supa-board.sapienta.ai/api/ai';
 }
 
 function sb_mycompany_assistant_active() {

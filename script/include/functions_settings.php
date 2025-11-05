@@ -295,6 +295,7 @@ function sb_js_admin() {
         $settings['speech_recognition'] = sb_get_multi_setting('open-ai', 'open-ai-speech-recognition');
         $settings['note_data_scrape'] = sb_get_multi_setting('open-ai', 'open-ai-note-scraping') ? sb_open_ai_data_scraping_get_prompts('name') : false;
         $settings['open_ai_chatbot_status'] = sb_get_multi_setting('open-ai', 'open-ai-active') ? (in_array(sb_get_multi_setting('open-ai', 'open-ai-mode'), ['assistant', 'general']) ? 'mode' : ((!sb_is_cloud() || sb_get_multi_setting('open-ai', 'open-ai-sync-mode') == 'manual') && empty(trim(sb_get_multi_setting('open-ai', 'open-ai-key'))) ? 'key' : true)) : 'inactive';
+        $settings['ai_assistants_chatbot_active'] = (function_exists('sb_machinery_assistant_is_active') && sb_machinery_assistant_is_active()) || (function_exists('sb_mycompany_assistant_active') && sb_mycompany_assistant_active());
     }
     if (defined('SB_WOOCOMMERCE')) {
         $settings['currency'] = sb_get_setting('wc-currency-symbol');

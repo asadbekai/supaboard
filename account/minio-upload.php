@@ -43,6 +43,9 @@ define('MINIO_SECRET_KEY', 'SapReady7^&');                   // Your MinIO secre
 define('MINIO_BUCKET', 'images-test');                        // Your existing bucket name
 define('MINIO_REGION', 'us-east-1');                          // MinIO region
 
+// Ngrok public URL for AI services to access MinIO files (updated by update-minio-url.sh)
+$ngrok_url = 'https://d0fa175b7046.ngrok-free.app/';
+
 function upload_to_minio($file_path, $file_name) {
     error_log("🚀 [MINIO DEBUG] Starting MinIO upload");
     error_log("📝 [MINIO DEBUG] File name: {$file_name}");
@@ -101,11 +104,12 @@ function upload_to_minio($file_path, $file_name) {
     }
     
     if ($http_code === 200 || $http_code === 201) {
-        // Construct public URL via ngrok
-        $ngrok_url = 'https://aa9b12522a2e.ngrok-free.app/' . $bucket . '/' . $object_key;
-        error_log("✅ [MINIO DEBUG] Upload successful");
+        // Construct public URL - use the main app domain
+        $app_url = defined('CLOUD_URL') ? CLOUD_URL : 'https://supa-board.sapienta.ai';
+        $public_url = $app_url . '/minio/' . $bucket . '/' . $object_key;
+        error_log("✅ [MINIO DEBUG] Upload successful, URL: {$public_url}");
         
-        return ['success' => true, 'url' => $ngrok_url];
+        return ['success' => true, 'url' => $public_url];
     } else {
         error_log("❌ [MINIO DEBUG] Upload failed with HTTP {$http_code}");
         return ['error' => 'HTTP ' . $http_code . ': ' . $response];
