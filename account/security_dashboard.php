@@ -30,6 +30,7 @@ $rtl = defined('SB_CLOUD_DEFAULT_RTL') || sb_is_rtl();
 
 // Load security middleware
 require_once(SB_PATH . '/include/security_middleware.php');
+sb_security_init();
 require_once(SB_PATH . '/include/security_maintenance.php');
 
 // Get security stats
