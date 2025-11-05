@@ -825,12 +825,8 @@ console.log('Document object exists:', typeof document !== 'undefined');
             troubleshoot: function () {
                 let status = SB_ADMIN_SETTINGS.open_ai_chatbot_status;
                 let aiAssistantsActive = SB_ADMIN_SETTINGS.ai_assistants_chatbot_active || false;
-                if (status !== true) {
-                    if (status == 'inactive' && !aiAssistantsActive) {
-                        infoBottom('Enable a chatbot in Settings > Artificial Intelligence.', 'error');
-                    } else {
-                        infoBottom(status == 'inactive' ? 'Enable the chatbot in Settings > Artificial Intelligence > Sapienta AI > Chatbot.' : (status == 'key' ? 'Enter the Sapienta AI API key in Settings > Artificial Intelligence > Sapienta AI > API key.' : 'The training data is ignored. Change the chatbot mode in Settings > Artificial Intelligence > Sapienta AI > Chatbot mode.'), 'error');
-                    }
+                if (!aiAssistantsActive && status !== true) {
+                    infoBottom('Enable a chatbot in Settings > Artificial Intelligence.', 'error');
                 }
                 return status;
             },
