@@ -87,6 +87,7 @@ function sb_ajax_execute() {
     // Load security middleware
     if (file_exists('security_middleware.php')) {
         sb_require_silent('security_middleware.php');
+        sb_security_init();
         
         // Security-exempt functions (don't apply security checks)
         // Only apply security to chat widget and WhatsApp message sending

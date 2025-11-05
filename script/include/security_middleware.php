@@ -12,8 +12,22 @@
 
 // Initialize security tables if they don't exist
 function sb_security_init() {
-    $migrations_file = SB_PATH . '/migrations/add_security_system.sql';
-    if (file_exists($migrations_file)) {
+    // Try multiple possible paths for the migration file
+    $possible_paths = [
+        SB_PATH . '/migrations/add_security_system.sql',
+        dirname(SB_PATH) . '/migrations/add_security_system.sql',
+        dirname(dirname(__FILE__)) . '/../migrations/add_security_system.sql'
+    ];
+    
+    $migrations_file = null;
+    foreach ($possible_paths as $path) {
+        if (file_exists($path)) {
+            $migrations_file = $path;
+            break;
+        }
+    }
+    
+    if ($migrations_file && file_exists($migrations_file)) {
         $sql = file_get_contents($migrations_file);
         $queries = array_filter(array_map('trim', explode(';', $sql)));
         foreach ($queries as $query) {
