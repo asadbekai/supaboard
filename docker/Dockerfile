@@ -30,7 +30,7 @@ RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
         exif
 
 # Enable Apache modules
-RUN a2enmod rewrite headers ssl
+RUN a2enmod rewrite headers ssl proxy proxy_http
 
 # Set working directory
 WORKDIR /var/www/html
@@ -51,10 +51,12 @@ RUN chmod +x /usr/local/bin/entrypoint.sh
 # Create necessary directories and set permissions
 RUN mkdir -p /var/www/html/script/uploads/invoices \
     && mkdir -p /var/www/html/account/backup \
+    && mkdir -p /var/www/html/script/config \
     && chown -R www-data:www-data /var/www/html \
     && chmod -R 755 /var/www/html \
     && chmod -R 777 /var/www/html/script/uploads \
-    && chmod -R 777 /var/www/html/account/backup
+    && chmod -R 777 /var/www/html/account/backup \
+    && chmod -R 777 /var/www/html/script/config
 
 # Create custom Apache configuration
 RUN echo '<VirtualHost *:80>\n\
@@ -64,6 +66,12 @@ RUN echo '<VirtualHost *:80>\n\
         AllowOverride All\n\
         Require all granted\n\
     </Directory>\n\
+    \n\
+    # Proxy MinIO requests\n\
+    ProxyPreserveHost On\n\
+    ProxyPass /minio/ http://minio:9000/\n\
+    ProxyPassReverse /minio/ http://minio:9000/\n\
+    \n\
     ErrorLog ${APACHE_LOG_DIR}/error.log\n\
     CustomLog ${APACHE_LOG_DIR}/access.log combined\n\
 </VirtualHost>' > /etc/apache2/sites-available/000-default.conf
