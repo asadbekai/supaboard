@@ -67,7 +67,7 @@ services:
       - web_backups:/var/www/html/account/backup
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.sapienta.rule=Host(`supa-board.sapienta.ai`)"
+      - "traefik.http.routers.sapienta.rule=Host(`sb-dev.sapienta.ai`)"
       - "traefik.http.routers.sapienta.entrypoints=websecure"
       - "traefik.http.routers.sapienta.tls.certresolver=letsencrypt"
     depends_on:

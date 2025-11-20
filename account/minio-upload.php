@@ -105,7 +105,7 @@ function upload_to_minio($file_path, $file_name) {
     
     if ($http_code === 200 || $http_code === 201) {
         // Construct public URL - use the main app domain
-        $app_url = defined('CLOUD_URL') ? CLOUD_URL : 'https://supa-board.sapienta.ai';
+        $app_url = defined('CLOUD_URL') ? CLOUD_URL : 'https://sb-dev.sapienta.ai';
         $public_url = $app_url . '/minio/' . $bucket . '/' . $object_key;
         error_log("✅ [MINIO DEBUG] Upload successful, URL: {$public_url}");
         

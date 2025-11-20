@@ -5321,8 +5321,8 @@ function sb_get_middleware_ngrok_url() {
     }
     
     // 4. Fallback to production URL
-    error_log("⚠️  [MIDDLEWARE URL] Using FALLBACK: https://supa-board.sapienta.ai/api/ai");
-    return 'https://supa-board.sapienta.ai/api/ai';
+    error_log("⚠️  [MIDDLEWARE URL] Using FALLBACK: https://sb-dev.sapienta.ai/api/ai");
+    return 'https://sb-dev.sapienta.ai/api/ai';
 }
 
 function sb_mycompany_assistant_active() {
