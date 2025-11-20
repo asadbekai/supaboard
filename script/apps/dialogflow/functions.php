@@ -5295,7 +5295,7 @@ function sb_get_minio_ngrok_url() {
     
     // Fallback to hardcoded URL if extraction fails
     error_log("⚠️  [MINIO NGROK] Using fallback URL");
-    return 'https://d0fa175b7046.ngrok-free.app';
+    return 'https://a6c2828100c0.ngrok-free.app';
 }
 
 function sb_get_middleware_ngrok_url() {

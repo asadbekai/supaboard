@@ -44,7 +44,7 @@ define('MINIO_BUCKET', 'images-test');                        // Your existing b
 define('MINIO_REGION', 'us-east-1');                          // MinIO region
 
 // Ngrok public URL for AI services to access MinIO files (updated by update-minio-url.sh)
-$ngrok_url = 'https://d0fa175b7046.ngrok-free.app/';
+$ngrok_url = 'https://a6c2828100c0.ngrok-free.app/';
 
 function upload_to_minio($file_path, $file_name) {
     error_log("🚀 [MINIO DEBUG] Starting MinIO upload");
